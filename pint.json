@@ -1,0 +1,22 @@
+{
+    "preset": "psr12",
+    "rules": {
+        "declare_strict_types": true,
+        "function_declaration": {
+            "closure_function_spacing": "none"
+        },
+        "method_argument_space": {
+            "on_multiline": "ignore"
+        },
+        "method_chaining_indentation": true,
+        "multiline_whitespace_before_semicolons": {
+            "strategy": "new_line_for_chained_calls"
+        },
+        "trailing_comma_in_multiline": {
+            "elements": ["arguments", "arrays", "parameters"]
+        },
+        "visibility_required": {
+            "elements": ["const", "method", "property"]
+        }
+    }
+}

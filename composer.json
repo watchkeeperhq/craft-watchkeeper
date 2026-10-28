@@ -1,0 +1,72 @@
+{
+    "name": "watchkeeperhq/craft-watchkeeper",
+    "description": "Read-only Craft CMS plugin that reports update, licence and health status to Watchkeeper.",
+    "type": "craft-plugin",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.2",
+        "craftcms/cms": "^5.0",
+        "ext-sodium": "*",
+        "watchkeeperhq/watchkeeper-protocol": "@dev"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../watchkeeper-protocol",
+            "options": {
+                "versions": {
+                    "watchkeeperhq/watchkeeper-protocol": "0.1.0"
+                }
+            }
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "watchkeeperhq\\watchkeeper\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "watchkeeperhq\\watchkeeper\\tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "handle": "watchkeeper",
+        "name": "Watchkeeper",
+        "developer": "Watchkeeper",
+        "documentationUrl": "https://watchkeeperhq.com",
+        "class": "watchkeeperhq\\watchkeeper\\Plugin"
+    },
+    "scripts": {
+        "lint": "pint --test",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "test": "pest",
+        "test:coverage": "pest --coverage --min=100",
+        "mutate": "pest --mutate",
+        "audit": "composer audit",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test:coverage",
+            "@audit"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        },
+        "allow-plugins": {
+            "craftcms/plugin-installer": true,
+            "pestphp/pest-plugin": true,
+            "yiisoft/yii2-composer": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "require-dev": {
+        "laravel/pint": "^1.30",
+        "pestphp/pest": "^3.8",
+        "phpstan/phpstan": "^2.3"
+    }
+}
