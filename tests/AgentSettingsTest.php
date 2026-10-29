@@ -118,3 +118,34 @@ it('rejects a private key whose public half was altered', function() {
 
     expect(AgentSettings::from(configuredSettings(privateKey: $encoded))->keyPair)->toBe(SettingProblem::Invalid);
 });
+
+it('rejects a dashboard URL whose host, port or base path would not sign canonically', function(string $url) {
+    expect(AgentSettings::from(configuredSettings(dashboardUrl: $url))->dashboardUrl)->toBe(SettingProblem::Invalid);
+})->with([
+    'trailing-dot host' => ['https://dashboard.example.com./'],
+    'port zero' => ['https://dashboard.example.com:0/'],
+    'dot segment' => ['https://dashboard.example.com/base/./watch'],
+    'dot-dot segment' => ['https://dashboard.example.com/base/../watch'],
+    'trailing dot segment' => ['https://dashboard.example.com/base/..'],
+    'encoded dot segment' => ['https://dashboard.example.com/base/%2e%2E/watch'],
+    'encoded single dot segment' => ['https://dashboard.example.com/%2E/watch'],
+    'reserved character' => ['https://dashboard.example.com/base;v=1'],
+    'sub-delimiter' => ['https://dashboard.example.com/a,b'],
+    'colon in path' => ['https://dashboard.example.com/a:b'],
+    'broken escape' => ['https://dashboard.example.com/a%2'],
+    'non-hex escape' => ['https://dashboard.example.com/a%zz'],
+    'raw non-ascii' => ["https://dashboard.example.com/caf\u{e9}"],
+]);
+
+it('accepts a dashboard URL with unreserved characters, escapes and dots inside segments', function(string $url) {
+    expect(AgentSettings::from(configuredSettings(dashboardUrl: $url))->dashboardUrl)->toBe($url);
+})->with([
+    'no path' => ['https://dashboard.example.com'],
+    'root' => ['https://dashboard.example.com/'],
+    'unreserved characters' => ['https://dashboard.example.com/a-b_c.d~e/F9'],
+    'escapes' => ['https://dashboard.example.com/caf%C3%A9/a%20b'],
+    'dots inside a segment' => ['https://dashboard.example.com/.well/v1.2/...'],
+    'explicit port' => ['https://dashboard.example.com:8443/base'],
+    'empty segments' => ['https://dashboard.example.com//base//'],
+    'query and fragment' => ['https://dashboard.example.com/base?token=a;b#frag'],
+]);

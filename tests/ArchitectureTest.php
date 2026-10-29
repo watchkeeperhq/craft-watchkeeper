@@ -40,6 +40,7 @@ const ENTRY_POINT_ALLOWANCES = [
     'console/controllers/KeygenController.php' => ['craft\console\Controller', '$_SERVER', 'getenv'],
     'console/controllers/PreviewController.php' => ['craft\console\Controller'],
     'console/controllers/StatusController.php' => ['craft\console\Controller'],
+    'console/controllers/PushController.php' => ['craft\console\Controller'],
 ];
 
 /**

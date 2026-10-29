@@ -84,4 +84,7 @@ if (! $app->getIsInstalled(true)) {
 
 if (! $app->getPlugins()->isPluginInstalled('watchkeeper')) {
     $app->getPlugins()->installPlugin('watchkeeper');
+
+    // Craft saves project config changes at the end of a request, which a test run never reaches.
+    $app->getProjectConfig()->flush();
 }

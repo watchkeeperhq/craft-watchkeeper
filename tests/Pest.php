@@ -100,3 +100,65 @@ function withPluginSettings(array $values, Closure $callback): mixed
         $settings->setAttributes($original, false);
     }
 }
+
+function trackingCache(): watchkeeperhq\watchkeeper\tests\Support\WriteTrackingCache
+{
+    $cache = craftApp()->getCache();
+
+    return $cache instanceof watchkeeperhq\watchkeeper\tests\Support\WriteTrackingCache ? $cache : throw new RuntimeException('The cache is not tracking writes.');
+}
+
+function encodedReportAt(string $generatedAt, int $pushInterval): string
+{
+    return (new watchkeeperhq\watchkeeper\services\ReportEncoder(new watchkeeperhq\watchkeeper\services\ReportBuilder(
+        new watchkeeperhq\watchkeeper\adapters\RuntimeCraftAdapter(),
+        new watchkeeperhq\watchkeeper\adapters\RuntimePhpAdapter(),
+        new watchkeeperhq\watchkeeper\adapters\RuntimeUpdatesAdapter(),
+        new watchkeeperhq\watchkeeper\adapters\RuntimePluginsAdapter(),
+        new watchkeeperhq\watchkeeper\adapters\RuntimeHealthAdapter(),
+        new watchkeeperhq\watchkeeper\tests\Support\FixedClock(strtotime($generatedAt) ?: throw new RuntimeException('Bad generatedAt.')),
+    )))->encode($pushInterval, (new watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter())->version());
+}
+
+function generatedAt(string $body): string
+{
+    $report = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+
+    return is_array($report) && is_string($report['generatedAt'] ?? null) ? $report['generatedAt'] : throw new RuntimeException('No generatedAt.');
+}
+
+/**
+ * @return array<string, string>
+ */
+function databaseSnapshot(): array
+{
+    $db = craftApp()->getDb();
+    $hashes = [];
+
+    foreach ($db->getSchema()->getTableNames() as $table) {
+        $rows = array_map(serialize(...), (new craft\db\Query())->from($table)->all($db));
+        sort($rows);
+        $hashes[$table] = sha1(implode("\n", $rows));
+    }
+
+    return $hashes;
+}
+
+/**
+ * @return array<string, string>
+ */
+function siteFilesSnapshot(): array
+{
+    $root = (string) realpath(__DIR__ . '/_craft');
+    $files = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file instanceof SplFileInfo && $file->isFile()) {
+            $files[substr($file->getPathname(), strlen($root))] = (string) sha1_file($file->getPathname());
+        }
+    }
+
+    ksort($files);
+
+    return $files;
+}

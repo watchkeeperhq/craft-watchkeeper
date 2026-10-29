@@ -8,17 +8,9 @@ use watchkeeperhq\protocol\Keys\KeyPair;
 use watchkeeperhq\protocol\Schema\ReportValidator;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
-use watchkeeperhq\watchkeeper\adapters\RuntimeCraftAdapter;
-use watchkeeperhq\watchkeeper\adapters\RuntimeHealthAdapter;
-use watchkeeperhq\watchkeeper\adapters\RuntimePhpAdapter;
-use watchkeeperhq\watchkeeper\adapters\RuntimePluginsAdapter;
-use watchkeeperhq\watchkeeper\adapters\RuntimeUpdatesAdapter;
 use watchkeeperhq\watchkeeper\console\controllers\PreviewController;
 use watchkeeperhq\watchkeeper\console\controllers\StatusController;
-use watchkeeperhq\watchkeeper\services\ReportBuilder;
-use watchkeeperhq\watchkeeper\services\ReportEncoder;
 use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
-use watchkeeperhq\watchkeeper\tests\Support\FixedClock;
 use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
 use watchkeeperhq\watchkeeper\tests\Support\WriteTrackingCache;
 
@@ -103,68 +95,6 @@ function runStatus(): array
     }
 
     return [$exitCode, $echoed . $controller->output];
-}
-
-function trackingCache(): WriteTrackingCache
-{
-    $cache = craftApp()->getCache();
-
-    return $cache instanceof WriteTrackingCache ? $cache : throw new RuntimeException('The cache is not tracking writes.');
-}
-
-function encodedReportAt(string $generatedAt, int $pushInterval): string
-{
-    return (new ReportEncoder(new ReportBuilder(
-        new RuntimeCraftAdapter(),
-        new RuntimePhpAdapter(),
-        new RuntimeUpdatesAdapter(),
-        new RuntimePluginsAdapter(),
-        new RuntimeHealthAdapter(),
-        new FixedClock(strtotime($generatedAt) ?: throw new RuntimeException('Bad generatedAt.')),
-    )))->encode($pushInterval, (new RuntimeAgentAdapter())->version());
-}
-
-function generatedAt(string $body): string
-{
-    $report = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-
-    return is_array($report) && is_string($report['generatedAt'] ?? null) ? $report['generatedAt'] : throw new RuntimeException('No generatedAt.');
-}
-
-/**
- * @return array<string, string>
- */
-function databaseSnapshot(): array
-{
-    $db = craftApp()->getDb();
-    $hashes = [];
-
-    foreach ($db->getSchema()->getTableNames() as $table) {
-        $rows = array_map(serialize(...), (new craft\db\Query())->from($table)->all($db));
-        sort($rows);
-        $hashes[$table] = sha1(implode("\n", $rows));
-    }
-
-    return $hashes;
-}
-
-/**
- * @return array<string, string>
- */
-function siteFilesSnapshot(): array
-{
-    $root = (string) realpath(__DIR__ . '/../_craft');
-    $files = [];
-
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
-        if ($file instanceof SplFileInfo && $file->isFile()) {
-            $files[substr($file->getPathname(), strlen($root))] = (string) sha1_file($file->getPathname());
-        }
-    }
-
-    ksort($files);
-
-    return $files;
 }
 
 /**
@@ -344,17 +274,11 @@ it('writes nothing to the database or files and no cache entry of its own when p
 
     [$statusExit] = configuredSite(fn (): array => runStatus());
 
-    $craftProjectConfigWrites = [
-        'delete ' . trackingCache()->buildKey(ProjectConfig::STORED_CACHE_KEY),
-        'set ' . trackingCache()->buildKey(ProjectConfig::STORED_CACHE_KEY),
-        'set ' . trackingCache()->buildKey(ProjectConfig::CACHE_KEY),
-    ];
-
     expect([$coldExit, $warmExit, $statusExit])->toBe([0, 0, 0])
         ->and(trackingCache()->writes)->toBe([])
-        ->and($warmWrites)->toBe($builderWrites)
-        ->and(array_values(array_diff($coldWrites, $craftProjectConfigWrites)))->toBe([])
-        ->and(array_values(array_diff($warmWrites, $craftProjectConfigWrites)))->toBe([])
+        ->and($coldWrites)->toBe(['set ' . trackingCache()->buildKey(ProjectConfig::CACHE_KEY)])
+        ->and($warmWrites)->toBe([])
+        ->and($builderWrites)->toBe([])
         ->and($coldDatabase)->toBe($database)
         ->and($coldFiles)->toBe($files)
         ->and(databaseSnapshot())->toBe($database)
