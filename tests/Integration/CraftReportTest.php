@@ -17,6 +17,7 @@ use watchkeeperhq\watchkeeper\adapters\RuntimePluginsAdapter;
 use watchkeeperhq\watchkeeper\adapters\RuntimeUpdatesAdapter;
 use watchkeeperhq\watchkeeper\services\ReportBuilder;
 use watchkeeperhq\watchkeeper\services\SystemClock;
+use watchkeeperhq\watchkeeper\tests\Support\CapturedLog;
 use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
 use watchkeeperhq\watchkeeper\tests\Support\FakeCraftAdapter;
 use watchkeeperhq\watchkeeper\tests\Support\Fixtures;
@@ -495,22 +496,16 @@ it('nulls a failing probe on real Craft and logs only the reason code', function
     seedUpdateCache();
     $craft = new FakeCraftAdapter();
     $craft->throwing = ['version', 'environment'];
-    $logger = Craft::getLogger();
-    $flushInterval = $logger->flushInterval;
+    $log = new CapturedLog();
     $errorLog = (string) tempnam(sys_get_temp_dir(), 'errorlog');
     $previousErrorLog = ini_set('error_log', $errorLog);
-    $logger->flushInterval = PHP_INT_MAX;
-    $before = count($logger->messages);
 
     try {
         $report = buildCraftReport($craft, new CraftAgentLog());
-        $logged = array_map(
-            fn (mixed $message): string => is_array($message) && is_string($message[0] ?? null) && is_string($message[2] ?? null) ? "{$message[2]} {$message[0]}" : '?',
-            array_slice($logger->messages, $before),
-        );
+        $logged = $log->agentLines();
         $errorLogContents = (string) file_get_contents($errorLog);
     } finally {
-        $logger->flushInterval = $flushInterval;
+        $log->restore();
         ini_set('error_log', (string) $previousErrorLog);
         unlink($errorLog);
     }
@@ -519,8 +514,8 @@ it('nulls a failing probe on real Craft and logs only the reason code', function
         ->and(Fixtures::get($report, 'craft.environment'))->toBeNull()
         ->and(Fixtures::get($report, 'craft.edition'))->toBe('pro')
         ->and($logged)->toBe([
-            'watchkeeper reason=probe_failed probe=craft.version',
-            'watchkeeper reason=probe_failed probe=craft.environment',
+            'warning watchkeeper reason=probe_failed probe=craft.version',
+            'warning watchkeeper reason=probe_failed probe=craft.environment',
         ])
         ->and($errorLogContents)->toBe('')
     ;

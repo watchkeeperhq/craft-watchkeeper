@@ -33,6 +33,7 @@ const DYNAMIC_FUNCTIONS = [
  * Craft finds these by convention and requires them to extend its base classes; they may name
  * that base class and nothing else from Craft. The keygen command must read the key from the environment.
  * Craft's createSettingsModel() must return a craft\base\Model, so the settings model extends it.
+ * Craft's queue runs only jobs that implement its job interface, so the push job extends craft\queue\BaseJob.
  */
 const ENTRY_POINT_ALLOWANCES = [
     'Plugin.php' => ['craft\base\Plugin'],
@@ -41,6 +42,7 @@ const ENTRY_POINT_ALLOWANCES = [
     'console/controllers/PreviewController.php' => ['craft\console\Controller'],
     'console/controllers/StatusController.php' => ['craft\console\Controller'],
     'console/controllers/PushController.php' => ['craft\console\Controller'],
+    'jobs/PushJob.php' => ['craft\queue\BaseJob'],
 ];
 
 /**

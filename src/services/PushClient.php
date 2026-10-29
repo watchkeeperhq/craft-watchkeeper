@@ -14,7 +14,6 @@ use watchkeeperhq\protocol\Keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\AgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
-use watchkeeperhq\watchkeeper\adapters\PushStateWriter;
 
 class PushClient
 {
@@ -24,7 +23,6 @@ class PushClient
         private readonly Clock $clock,
         private readonly RequestIdGenerator $requestIds,
         private readonly HttpTransport $transport,
-        private readonly PushStateWriter $pushState,
         private readonly AgentLog $log,
     ) {
     }
@@ -67,12 +65,6 @@ class PushClient
         $headers = (new Signer($keyPair, $this->clock, $this->requestIds))->sign(Transport::METHOD, $endpoint->host, $endpoint->path, $body);
 
         try {
-            $this->pushState->recordAttempt($this->clock->now());
-        } catch (Throwable) {
-            return $this->fail(new PushResult(PushOutcome::AttemptNotRecorded), $keyId);
-        }
-
-        try {
             $status = $this->transport->post($endpoint->url(), [...$headers, 'Content-Type' => Transport::CONTENT_TYPE], $body, $timeout);
         } catch (Throwable) {
             return $this->fail(new PushResult(PushOutcome::TransportFailed), $keyId);
@@ -82,12 +74,6 @@ class PushClient
             $outcome = $status >= 300 && $status < 400 ? PushOutcome::Redirected : PushOutcome::Rejected;
 
             return $this->fail(new PushResult($outcome, $status), [...$keyId, 'status' => $status]);
-        }
-
-        try {
-            $this->pushState->recordSuccess($this->clock->now());
-        } catch (Throwable) {
-            return $this->fail(new PushResult(PushOutcome::SuccessNotRecorded, $status), $keyId);
         }
 
         return new PushResult(PushOutcome::Sent, $status);

@@ -188,6 +188,7 @@ it('shows the status of a configured site without secrets (CAP-3)', function() {
             'Push interval: 3600 seconds',
             'Web trigger: on',
             'Timeout: 10 seconds',
+            'Warnings: logged',
             'Last attempt: 2027-01-15T08:00:00Z',
             'Last success: 2027-01-15T07:00:00Z',
         ]) . PHP_EOL)
@@ -209,6 +210,7 @@ it('says not configured and never on an unconfigured site', function() {
             'Push interval: 3600 seconds',
             'Web trigger: on',
             'Timeout: 10 seconds',
+            'Warnings: logged',
             'Last attempt: never',
             'Last success: never',
         ])

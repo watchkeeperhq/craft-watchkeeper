@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\console\controllers\PushController;
+use watchkeeperhq\watchkeeper\jobs\PushJob;
 use watchkeeperhq\watchkeeper\models\Settings;
 use watchkeeperhq\watchkeeper\Plugin;
 use watchkeeperhq\watchkeeper\tests\Support\LoopbackTransport;
@@ -12,7 +13,7 @@ use watchkeeperhq\watchkeeper\tests\Support\WriteTrackingCache;
 
 require __DIR__ . '/../bootstrap.php';
 
-[$httpsOrigin, $httpOrigin, $updateData] = array_map(fn (mixed $argument): string => is_string($argument) ? $argument : '', array_slice(is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : [], 1, 3)) + ['', '', ''];
+[$httpsOrigin, $httpOrigin, $updateData, $mode] = array_map(fn (mixed $argument): string => is_string($argument) ? $argument : '', array_slice(is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : [], 1, 4)) + ['', '', '', ''];
 
 $app = Craft::$app;
 
@@ -58,8 +59,24 @@ $controller = new class ('push', $plugin) extends PushController {
         return $this->loopback ?? parent::transport();
     }
 };
-$controller->loopback = new LoopbackTransport($httpsOrigin, $httpOrigin);
-$exitCode = $controller->actionIndex();
+$job = new class () extends PushJob {
+    public ?HttpTransport $loopback = null;
+
+    protected function transport(): HttpTransport
+    {
+        return $this->loopback ?? parent::transport();
+    }
+};
+$controller->loopback = $job->loopback = new LoopbackTransport($httpsOrigin, $httpOrigin);
+
+if ($mode === 'job') {
+    $cache->set('watchkeeper.queued', true, 3600);
+    $cache->writes = [];
+    $job->execute($app->getQueue());
+    $exitCode = 0;
+} else {
+    $exitCode = $controller->actionIndex();
+}
 
 echo PHP_EOL, json_encode([
     'exitCode' => $exitCode,

@@ -65,6 +65,16 @@ class AgentSettings
         return $problems;
     }
 
+    public function pushIntervalOrDefault(): int
+    {
+        return is_int($this->pushInterval) ? $this->pushInterval : self::DEFAULT_PUSH_INTERVAL;
+    }
+
+    public function timeoutOrDefault(): int
+    {
+        return is_int($this->timeout) ? $this->timeout : self::DEFAULT_TIMEOUT;
+    }
+
     private static function dashboardUrl(#[SensitiveParameter] bool|float|int|string|null $value): string|SettingProblem
     {
         if ($value === null || $value === '') {

@@ -16,4 +16,8 @@ enum PushOutcome: string
     case Rejected = 'rejected';
     case SuccessNotRecorded = 'success_not_recorded';
     case Failed = 'push_failed';
+    case NotDue = 'not_due';
+    case Busy = 'busy';
+    case StateUnavailable = 'state_unavailable';
+    case StateNotRecorded = 'state_not_recorded';
 }

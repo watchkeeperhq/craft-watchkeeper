@@ -73,6 +73,11 @@ if (! $installed) {
     craft\helpers\FileHelper::removeDirectory(__DIR__ . "/_craft/storage/$database");
 }
 
+// A cold web-request test boots Craft's web application instead; the console run has installed everything by then.
+if (getenv('WATCHKEEPER_TEST_WEB_APPLICATION') === '1') {
+    return require dirname(__DIR__) . '/vendor/craftcms/cms/bootstrap/web.php';
+}
+
 $appType = 'console';
 
 /** @var Application $app */

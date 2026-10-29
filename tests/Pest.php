@@ -172,3 +172,57 @@ function siteFilesSnapshot(): array
 
     return $files;
 }
+
+// A fresh Craft process caches the stored project config in the site's own cache while booting, before any plugin code runs.
+function bootProjectConfigCacheFile(): string
+{
+    $cache = watchkeeperhq\watchkeeper\tests\Support\CraftComponents::saved('cache');
+
+    if (! $cache instanceof yii\caching\FileCache) {
+        throw new RuntimeException('The site cache is not a file cache.');
+    }
+
+    $file = (fn (): string => $this->getCacheFile($this->buildKey(craft\services\ProjectConfig::STORED_CACHE_KEY)))->call($cache);
+
+    return substr((string) realpath(dirname($file)) . '/' . basename($file), strlen((string) realpath(__DIR__ . '/../_craft')));
+}
+
+/**
+ * @param array<string, string> $before
+ * @param array<string, string> $after
+ * @return list<string>
+ */
+function changedFiles(array $before, array $after): array
+{
+    return array_values(array_unique([...array_keys(array_diff_assoc($after, $before)), ...array_keys(array_diff_key($before, $after))]));
+}
+
+/**
+ * @param list<string> $command
+ * @param array<string, string> $environment
+ * @return array{int, string, string}
+ */
+function runProcess(array $command, array $environment = []): array
+{
+    $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, [...getenv(), ...$environment]);
+
+    if (! is_resource($process)) {
+        throw new RuntimeException('The process did not start.');
+    }
+
+    $stdout = (string) stream_get_contents($pipes[1]);
+    $stderr = (string) stream_get_contents($pipes[2]);
+
+    return [proc_close($process), $stdout, $stderr];
+}
+
+/**
+ * @return array<array-key, mixed>
+ */
+function lastJsonLine(string $stdout): array
+{
+    $lines = explode(PHP_EOL, trim($stdout));
+    $decoded = json_decode((string) end($lines), true, 512, JSON_THROW_ON_ERROR);
+
+    return is_array($decoded) ? $decoded : throw new RuntimeException('No JSON result.');
+}

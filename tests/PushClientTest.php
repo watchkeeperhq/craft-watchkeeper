@@ -15,7 +15,6 @@ use watchkeeperhq\watchkeeper\services\PushOutcome;
 use watchkeeperhq\watchkeeper\services\PushResult;
 use watchkeeperhq\watchkeeper\services\ReportEncoder;
 use watchkeeperhq\watchkeeper\tests\Support\FakeAgentAdapter;
-use watchkeeperhq\watchkeeper\tests\Support\FakePushStateWriter;
 use watchkeeperhq\watchkeeper\tests\Support\FakeSite;
 use watchkeeperhq\watchkeeper\tests\Support\FixedBodyEncoder;
 use watchkeeperhq\watchkeeper\tests\Support\FixedClock;
@@ -40,8 +39,6 @@ class PushHarness
 
     public RecordingTransport $transport;
 
-    public FakePushStateWriter $pushState;
-
     public RecordingLog $log;
 
     public KeyPair $keyPair;
@@ -59,7 +56,6 @@ class PushHarness
         $this->agent->privateKey = $this->keyPair->secretKeyBase64Url();
         $this->clock = $this->site->clock;
         $this->transport = new RecordingTransport();
-        $this->pushState = new FakePushStateWriter();
         $this->log = new RecordingLog();
         $this->requestIds = new SequenceRequestIds();
     }
@@ -77,7 +73,6 @@ class PushHarness
             $this->clock,
             $this->requestIds,
             $this->transport,
-            $this->pushState,
             $this->log,
         );
     }
@@ -108,7 +103,7 @@ class PushHarness
     }
 }
 
-it('sends one signed POST of the preview body to the dashboard and records the attempt and success (CAP-2)', function() {
+it('sends one signed POST of the preview body to the dashboard and writes no push state itself (CAP-2)', function() {
     $push = new PushHarness();
 
     $result = $push->push();
@@ -127,8 +122,6 @@ it('sends one signed POST of the preview body to the dashboard and records the a
         ->and($request['headers'][Headers::VERSION])->toBe('1')
         ->and($verified->keyId->value)->toBe($push->keyPair->keyId()->value)
         ->and($verified->timestamp)->toBe($push->clock->now)
-        ->and($push->pushState->attempts)->toBe([$push->clock->now])
-        ->and($push->pushState->successes)->toBe([$push->clock->now])
         ->and($push->log->warnings)->toBe([])
     ;
 });
@@ -178,7 +171,7 @@ it('passes the configured timeout to the transport and to Craft\'s update check'
     ;
 });
 
-it('records the attempt but not the success when the dashboard answers anything but 202', function(int $status, PushOutcome $outcome, string $line) {
+it('fails when the dashboard answers anything but 202', function(int $status, PushOutcome $outcome, string $line) {
     $push = new PushHarness();
     $push->transport->status = $status;
 
@@ -188,8 +181,6 @@ it('records the attempt but not the success when the dashboard answers anything 
         ->and($result->commandResult()->exitCode)->toBe(1)
         ->and($result->commandResult()->lines)->toBe([$line])
         ->and($push->transport->requests)->toHaveCount(1)
-        ->and($push->pushState->attempts)->toBe([$push->clock->now])
-        ->and($push->pushState->successes)->toBe([])
         ->and($push->log->warnings)->toBe([$push->failureWarning($outcome->value, $status)])
     ;
 })->with([
@@ -206,7 +197,7 @@ it('records the attempt but not the success when the dashboard answers anything 
     'first client error' => [400, PushOutcome::Rejected, 'Not delivered: the dashboard answered 400.'],
 ]);
 
-it('records the attempt and logs once without exception text when the dashboard cannot be reached', function() {
+it('logs once without exception text when the dashboard cannot be reached', function() {
     $push = new PushHarness();
     $push->transport->failing = true;
 
@@ -215,8 +206,6 @@ it('records the attempt and logs once without exception text when the dashboard 
     expect($result->outcome)->toBe(PushOutcome::TransportFailed)
         ->and($result->commandResult()->exitCode)->toBe(1)
         ->and($result->line())->toBe('Not delivered: the dashboard could not be reached.')
-        ->and($push->pushState->attempts)->toBe([$push->clock->now])
-        ->and($push->pushState->successes)->toBe([])
         ->and($push->log->warnings)->toBe([$push->failureWarning('transport_failed')])
         ->and($push->everythingVisible($result))->not->toContain('cURL')
     ;
@@ -235,8 +224,6 @@ it('sends nothing and logs one warning naming the setting when settings are miss
         ->and($result->commandResult()->exitCode)->toBe(1)
         ->and($result->line())->toBe($line)
         ->and($push->transport->requests)->toBe([])
-        ->and($push->pushState->attempts)->toBe([])
-        ->and($push->pushState->successes)->toBe([])
         ->and($push->log->warnings)->toBe([['bad_settings', $identifiers]])
     ;
 
@@ -260,7 +247,7 @@ it('sends nothing and logs one warning naming the setting when settings are miss
     ],
 ]);
 
-it('sends a body of exactly 256 KB and refuses a larger one without recording an attempt', function() {
+it('sends a body of exactly 256 KB and refuses a larger one', function() {
     $atCap = new PushHarness();
     $atCap->encoder = new FixedBodyEncoder(str_repeat('a', 262144));
     $overCap = new PushHarness();
@@ -275,7 +262,6 @@ it('sends a body of exactly 256 KB and refuses a larger one without recording an
         ->and($refused->commandResult()->exitCode)->toBe(1)
         ->and($refused->line())->toBe('Not sent: the report is over 256 KB.')
         ->and($overCap->transport->requests)->toBe([])
-        ->and($overCap->pushState->attempts)->toBe([])
         ->and($overCap->log->warnings)->toBe([$overCap->failureWarning('body_too_large')])
         ->and(Transport::MAX_BODY_BYTES)->toBe(256 * 1024)
     ;
@@ -308,43 +294,12 @@ it('sends nothing when the report cannot be built', function(?string $throwing, 
         ->and($result->commandResult()->exitCode)->toBe(1)
         ->and($result->line())->toBe('Not sent: the report cannot be built.')
         ->and($push->transport->requests)->toBe([])
-        ->and($push->pushState->attempts)->toBe([])
         ->and($push->log->warnings)->toBe([$push->failureWarning('report_failed')])
     ;
 })->with([
     'agent version the protocol rejects' => [null, 'not a version'],
     'version cannot be read' => ['version', '1.0.0'],
 ]);
-
-it('sends nothing when the attempt cannot be recorded', function() {
-    $push = new PushHarness();
-    $push->pushState->throwing = ['recordAttempt'];
-
-    $result = $push->push();
-
-    expect($result->outcome)->toBe(PushOutcome::AttemptNotRecorded)
-        ->and($result->commandResult()->exitCode)->toBe(1)
-        ->and($result->line())->toBe('Not sent: the push state cannot be saved.')
-        ->and($push->transport->requests)->toBe([])
-        ->and($push->log->warnings)->toBe([$push->failureWarning('attempt_not_recorded')])
-    ;
-});
-
-it('reports a delivered push whose success cannot be recorded as a failure', function() {
-    $push = new PushHarness();
-    $push->pushState->throwing = ['recordSuccess'];
-
-    $result = $push->push();
-
-    expect($result->outcome)->toBe(PushOutcome::SuccessNotRecorded)
-        ->and($result->statusCode)->toBe(202)
-        ->and($result->commandResult()->exitCode)->toBe(1)
-        ->and($result->line())->toBe('Delivered, but the push state cannot be saved.')
-        ->and($push->transport->requests)->toHaveCount(1)
-        ->and($push->pushState->attempts)->toBe([$push->clock->now])
-        ->and($push->log->warnings)->toBe([$push->failureWarning('success_not_recorded')])
-    ;
-});
 
 it('catches every other failure inside the push path', function(string $failure) {
     $push = new PushHarness();
@@ -361,7 +316,6 @@ it('catches every other failure inside the push path', function(string $failure)
         ->and($result->commandResult()->exitCode)->toBe(1)
         ->and($result->line())->toBe('Not sent: the push failed.')
         ->and($push->transport->requests)->toBe([])
-        ->and($push->pushState->attempts)->toBe([])
         ->and($push->log->warnings)->toBe([['push_failed', []]])
     ;
 })->with(['settings', 'signing']);
@@ -419,9 +373,6 @@ it('never shows the key, the URL path or query, the body or exception text (CAP-
     'settings fail' => [function(PushHarness $push) {
         $push->agent->throwing = ['settings'];
     }],
-    'state fails' => [function(PushHarness $push) {
-        $push->pushState->throwing = ['recordAttempt'];
-    }],
 ]);
 
 it('refuses a dashboard URL with a user name and password without showing any part of it (CAP-2)', function() {
@@ -435,7 +386,6 @@ it('refuses a dashboard URL with a user name and password without showing any pa
         ->and($result->line())->toBe('Not sent: dashboardUrl is invalid.')
         ->and($push->log->warnings)->toBe([['bad_settings', ['dashboardUrl' => 'invalid']]])
         ->and($push->transport->requests)->toBe([])
-        ->and($push->pushState->attempts)->toBe([])
     ;
 
     foreach ([PUSH_USERINFO_URL, 'watch-user', 'watch-password', 'example.com', '8443', 'base', 'token', 'query-secret', 'fragment'] as $part) {

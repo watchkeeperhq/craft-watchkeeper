@@ -13,6 +13,7 @@ class PushResult
         public readonly PushOutcome $outcome,
         public readonly ?int $statusCode = null,
         public readonly array $problems = [],
+        public readonly ?int $notDueUntil = null,
     ) {
     }
 
@@ -34,12 +35,16 @@ class PushResult
             PushOutcome::Rejected => "Not delivered: the dashboard answered {$this->statusCode}.",
             PushOutcome::SuccessNotRecorded => 'Delivered, but the push state cannot be saved.',
             PushOutcome::Failed => 'Not sent: the push failed.',
+            PushOutcome::NotDue => 'Not sent: not due until ' . gmdate('Y-m-d\TH:i:s\Z', $this->notDueUntil ?? 0) . '.',
+            PushOutcome::Busy => 'Not sent: another push is running.',
+            PushOutcome::StateUnavailable => 'Not sent: the push state cannot be read.',
+            PushOutcome::StateNotRecorded => 'Not delivered, and the push state cannot be saved.',
         };
     }
 
     public function commandResult(): CommandResult
     {
-        return new CommandResult($this->succeeded() ? 0 : 1, [$this->line()]);
+        return new CommandResult($this->succeeded() || $this->outcome === PushOutcome::NotDue ? 0 : 1, [$this->line()]);
     }
 
     private function describeProblems(): string

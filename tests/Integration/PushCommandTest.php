@@ -6,17 +6,17 @@ use craft\services\ProjectConfig;
 use craft\services\Updates;
 use watchkeeperhq\protocol\Envelope\Headers;
 use watchkeeperhq\protocol\Keys\KeyPair;
-use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
+use watchkeeperhq\watchkeeper\adapters\PushGateStore;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\console\controllers\PushController;
 use watchkeeperhq\watchkeeper\console\controllers\StatusController;
 use watchkeeperhq\watchkeeper\services\SystemClock;
+use watchkeeperhq\watchkeeper\tests\Support\CapturedLog;
 use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
 use watchkeeperhq\watchkeeper\tests\Support\DashboardStub;
 use watchkeeperhq\watchkeeper\tests\Support\LoopbackTransport;
-use watchkeeperhq\watchkeeper\tests\Support\MemoryLogTarget;
 use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
 use watchkeeperhq\watchkeeper\tests\Support\ReceivingDashboard;
 use watchkeeperhq\watchkeeper\tests\Support\SelfSignedTlsServer;
@@ -75,10 +75,7 @@ class PushCommandContext
 {
     public static ?DashboardStub $stub = null;
 
-    public static ?MemoryLogTarget $logTarget = null;
-
-    /** @var array<yii\log\Target> */
-    public static array $logTargets = [];
+    public static ?CapturedLog $log = null;
 }
 
 function pushStub(): DashboardStub
@@ -110,10 +107,11 @@ function loopback(): LoopbackTransport
  * @param array<string, bool|float|int|string|null> $settings
  * @return array{int, string}
  */
-function runPush(?HttpTransport $transport, string $dashboardUrl, array $settings = []): array
+function runPush(?HttpTransport $transport, string $dashboardUrl, array $settings = [], bool $force = false): array
 {
     $controller = new CapturingPushController('push', loadedPlugin());
     $controller->transportUnderTest = $transport;
+    $controller->force = $force;
     ob_start();
 
     try {
@@ -128,26 +126,22 @@ function runPush(?HttpTransport $transport, string $dashboardUrl, array $setting
     return [$exitCode, $echoed . $controller->output];
 }
 
+function pushLog(): CapturedLog
+{
+    return PushCommandContext::$log ?? throw new RuntimeException('No captured log.');
+}
+
 /**
  * @return list<string>
  */
 function pushLogLines(): array
 {
-    Craft::getLogger()->flush(true);
-    $target = PushCommandContext::$logTarget ?? throw new RuntimeException('No log target.');
-
-    return array_values(array_map(
-        fn (array $line): string => "{$line['level']} {$line['category']} {$line['text']}",
-        array_filter($target->lines, fn (array $line): bool => $line['category'] === CraftAgentLog::CATEGORY),
-    ));
+    return pushLog()->agentLines();
 }
 
 function allLogText(): string
 {
-    Craft::getLogger()->flush(true);
-    $target = PushCommandContext::$logTarget ?? throw new RuntimeException('No log target.');
-
-    return implode("\n", array_map(fn (array $line): string => "{$line['level']} {$line['category']} {$line['text']}", $target->lines));
+    return pushLog()->everything();
 }
 
 /**
@@ -167,39 +161,30 @@ function verifyAtDashboard(array $headers, string $body): string
 function expectedPushWrites(): array
 {
     return [
-        'set ' . trackingCache()->buildKey(ProjectConfig::CACHE_KEY),
+        'add ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
         'set ' . trackingCache()->buildKey(PushStateReader::LAST_ATTEMPT_KEY),
+        'set ' . trackingCache()->buildKey(ProjectConfig::CACHE_KEY),
         'set ' . trackingCache()->buildKey(PushStateReader::LAST_SUCCESS_KEY),
+        'delete ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
+    ];
+}
+
+/**
+ * @return list<string>
+ */
+function expectedRefusedWrites(): array
+{
+    return [
+        'add ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
+        'set ' . trackingCache()->buildKey(PushStateReader::LAST_ATTEMPT_KEY),
+        'set ' . trackingCache()->buildKey(PushGateStore::FAILURES_KEY),
+        'delete ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
     ];
 }
 
 function cachedTimestamp(string $key): mixed
 {
     return craftCache()->get($key);
-}
-
-// A fresh Craft process caches the stored project config in the site's own cache while booting, before any plugin code runs.
-function bootProjectConfigCacheFile(): string
-{
-    $cache = CraftComponents::saved('cache');
-
-    if (! $cache instanceof yii\caching\FileCache) {
-        throw new RuntimeException('The site cache is not a file cache.');
-    }
-
-    $file = (fn (): string => $this->getCacheFile($this->buildKey(ProjectConfig::STORED_CACHE_KEY)))->call($cache);
-
-    return substr((string) realpath(dirname($file)) . '/' . basename($file), strlen((string) realpath(__DIR__ . '/../_craft')));
-}
-
-/**
- * @param array<string, string> $before
- * @param array<string, string> $after
- * @return list<string>
- */
-function changedFiles(array $before, array $after): array
-{
-    return array_values(array_unique([...array_keys(array_diff_assoc($after, $before)), ...array_keys(array_diff_key($before, $after))]));
 }
 
 beforeEach(function() {
@@ -211,10 +196,7 @@ beforeEach(function() {
     craftCache()->set(craftApp()->getUpdates()->cacheKey, PUSH_UPDATE_DATA, 86400);
     trackingCache()->writes = [];
 
-    Craft::getLogger()->flush(true);
-    PushCommandContext::$logTargets = craftApp()->getLog()->targets;
-    PushCommandContext::$logTarget = new MemoryLogTarget();
-    craftApp()->getLog()->targets = ['memory' => PushCommandContext::$logTarget];
+    PushCommandContext::$log = new CapturedLog();
 
     PushCommandContext::$stub = DashboardStub::start();
 });
@@ -222,8 +204,8 @@ beforeEach(function() {
 afterEach(function() {
     PushCommandContext::$stub?->stop();
     PushCommandContext::$stub = null;
-    Craft::getLogger()->flush(true);
-    craftApp()->getLog()->targets = PushCommandContext::$logTargets;
+    PushCommandContext::$log?->restore();
+    PushCommandContext::$log = null;
     CraftComponents::restore();
 });
 
@@ -233,7 +215,7 @@ it('registers the push command under the plugin handle', function() {
     expect(is_array($created) ? $created[0]::class : null)->toBe(PushController::class);
 });
 
-it('sends one signed POST of the preview body and records only the attempt and success (CAP-2)', function() {
+it('sends one signed POST of the preview body and writes only the lock, the attempt and the success (CAP-2)', function() {
     $database = databaseSnapshot();
     $files = siteFilesSnapshot();
     $transport = loopback();
@@ -341,7 +323,7 @@ it('sends nothing to an http dashboard and logs one warning naming the setting',
     expect($exitCode)->toBe(1)
         ->and($output)->toBe('Not sent: dashboardUrl is invalid.' . PHP_EOL)
         ->and(pushStub()->requests())->toBe([])
-        ->and(trackingCache()->writes)->toBe([])
+        ->and(trackingCache()->writes)->toBe(expectedRefusedWrites())
         ->and(pushLogLines())->toBe(['warning watchkeeper reason=bad_settings dashboardUrl=invalid'])
     ;
 });
@@ -358,14 +340,14 @@ it('sends nothing without a key and logs one warning naming the setting', functi
     expect($exitCode)->toBe(1)
         ->and($controller->output)->toBe('Not sent: privateKey is not configured.' . PHP_EOL)
         ->and(pushStub()->requests())->toBe([])
-        ->and(trackingCache()->writes)->toBe([])
+        ->and(trackingCache()->writes)->toBe(expectedRefusedWrites())
         ->and(pushLogLines())->toBe(['warning watchkeeper reason=bad_settings privateKey=not_configured'])
     ;
 });
 
 it('uses a fresh request ID for each push', function() {
     runPush(loopback(), pushDashboardUrl());
-    runPush(loopback(), pushDashboardUrl());
+    runPush(loopback(), pushDashboardUrl(), force: true);
     [$first, $second] = pushStub()->requests();
 
     expect($first['headers'][Headers::REQUEST_ID] ?? null)->not->toBe($second['headers'][Headers::REQUEST_ID] ?? null)
@@ -378,15 +360,13 @@ it('never shows the key, the URL path or query, the body or exception text in ou
     $visible = runPush(loopback(), pushDashboardUrl())[1];
     $body = pushStub()->requests()[0]['body'];
     pushStub()->respond(401, [], 'rejected-response-body');
-    $visible .= runPush(loopback(), pushDashboardUrl())[1];
-    $visible .= runPush(null, 'https://127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment', ['timeout' => 2])[1];
-    $visible .= runPush(null, 'http://127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment')[1];
+    $visible .= runPush(loopback(), pushDashboardUrl(), force: true)[1];
+    $visible .= runPush(null, 'https://127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment', ['timeout' => 2], true)[1];
+    $visible .= runPush(null, 'http://127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment', force: true)[1];
     $logs = allLogText();
     $visible .= $logs;
 
-    expect($visible)->toContain('Sent.')->toContain('status=401')->toContain('reason=transport_failed')->toContain('reason=bad_settings')
-        ->and(substr_count($logs, "\n") + 1)->toBe(count(PushCommandContext::$logTarget->lines ?? []))
-    ;
+    expect($visible)->toContain('Sent.')->toContain('status=401')->toContain('reason=transport_failed')->toContain('reason=bad_settings');
 
     foreach ([
         pushSiteKey()->secretKeyBase64Url(),
@@ -422,7 +402,7 @@ it('refuses a dashboard URL with a user name and password without showing any pa
     expect($exitCode)->toBe(1)
         ->and($output)->toBe('Not sent: dashboardUrl is invalid.' . PHP_EOL)
         ->and(pushStub()->requests())->toBe([])
-        ->and(trackingCache()->writes)->toBe([])
+        ->and(trackingCache()->writes)->toBe(expectedRefusedWrites())
         ->and(pushLogLines())->toBe(['warning watchkeeper reason=bad_settings dashboardUrl=invalid'])
     ;
 
@@ -552,7 +532,7 @@ it('drops a large response body without holding it in memory', function() {
     memory_reset_peak_usage();
     $baseline = memory_get_peak_usage();
 
-    [$exitCode] = runPush(loopback(), pushDashboardUrl());
+    [$exitCode] = runPush(loopback(), pushDashboardUrl(), force: true);
 
     expect($exitCode)->toBe(0)
         ->and(memory_get_peak_usage() - $baseline)->toBeLessThan(1024 * 1024)

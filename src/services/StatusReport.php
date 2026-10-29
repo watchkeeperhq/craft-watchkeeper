@@ -7,6 +7,7 @@ namespace watchkeeperhq\watchkeeper\services;
 use SensitiveParameter;
 use Throwable;
 use watchkeeperhq\watchkeeper\adapters\AgentAdapter;
+use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 
 class StatusReport
@@ -16,6 +17,7 @@ class StatusReport
     public function __construct(
         private readonly AgentAdapter $agent,
         private readonly PushStateReader $pushState,
+        private readonly AgentLog $log,
     ) {
     }
 
@@ -40,6 +42,7 @@ class StatusReport
             'Push interval: ' . $this->seconds($settings->pushInterval, 'pushInterval'),
             'Web trigger: ' . $this->webTrigger($settings->webTrigger),
             'Timeout: ' . $this->seconds($settings->timeout, 'timeout'),
+            'Warnings: ' . ($this->log->writesWarnings() ? 'logged' : 'not logged'),
             'Last attempt: ' . $this->time($this->pushState->lastAttempt()),
             'Last success: ' . $this->time($this->pushState->lastSuccess()),
         ];

@@ -6,6 +6,7 @@ use craft\base\Model;
 use craft\services\Plugins;
 use watchkeeperhq\protocol\Keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\CachePushStateReader;
+use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
@@ -218,7 +219,7 @@ function statusLines(Plugin $plugin): array
 {
     return withEnvironment(
         ['WATCHKEEPER_PRIVATE_KEY' => null],
-        fn (): array => (new StatusReport(new RuntimeAgentAdapter($plugin), new CachePushStateReader()))->run()->lines,
+        fn (): array => (new StatusReport(new RuntimeAgentAdapter($plugin), new CachePushStateReader(), new CraftAgentLog()))->run()->lines,
     );
 }
 
