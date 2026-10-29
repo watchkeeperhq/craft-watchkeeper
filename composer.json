@@ -3,7 +3,7 @@
     "description": "Read-only Craft CMS plugin that reports update, licence and health status to Watchkeeper.",
     "type": "craft-plugin",
     "homepage": "https://watchkeeperhq.com",
-    "license": "proprietary",
+    "license": "MIT",
     "authors": [
         {
             "name": "Watchkeeper",

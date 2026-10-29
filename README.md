@@ -297,4 +297,6 @@ composer check
 
 ## Licence
 
-To be decided before the first public release.
+MIT, copyright Mike Stephens. See [LICENSE](LICENSE).
+
+The licence covers the code. It gives no right to use the Watchkeeper name or logo, which identify the project and its maintainers. A fork published under another name must use its own.
