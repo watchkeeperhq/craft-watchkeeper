@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace watchkeeperhq\watchkeeper\console\controllers;
 
 use craft\console\Controller;
+use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\RuntimeCraftAdapter;
 use watchkeeperhq\watchkeeper\adapters\RuntimeHealthAdapter;
@@ -27,6 +28,7 @@ class PreviewController extends Controller
             new RuntimePluginsAdapter(),
             new RuntimeHealthAdapter(),
             new SystemClock(),
+            new CraftAgentLog(),
         ));
         $result = (new Preview(new RuntimeAgentAdapter(), $encoder))->run();
 

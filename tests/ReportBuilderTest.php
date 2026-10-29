@@ -55,7 +55,7 @@ it('takes generatedAt from the clock and the push interval and agent version as 
     $site = FakeSite::fromFixture('healthy');
     $site->clock->now = 1800000000;
 
-    $report = $site->builder()->build(900, '2.3.4-beta.1');
+    $report = $site->builder()->build(900, '2.3.4-beta.1', 10);
 
     expect($report['generatedAt'])->toBe('2027-01-15T08:00:00Z')
         ->and($report['pushInterval'])->toBe(900)
@@ -64,14 +64,14 @@ it('takes generatedAt from the clock and the push interval and agent version as 
 });
 
 it('refuses to return a report the protocol would reject', function(int $pushInterval, string $agentVersion) {
-    FakeSite::fromFixture('healthy')->builder()->build($pushInterval, $agentVersion);
+    FakeSite::fromFixture('healthy')->builder()->build($pushInterval, $agentVersion, 10);
 })->with([
     'interval too short' => [30, '1.0.0'],
     'interval too long' => [86401, '1.0.0'],
     'bad agent version' => [3600, 'not a version'],
 ])->throws(RejectedRequest::class);
 
-it('nulls only the field whose probe throws and logs nothing (CAP-3, AD-16)', function(string $adapter, string $method, string $path) {
+it('nulls only the field whose probe throws and logs only the reason code (CAP-3, AD-16)', function(string $adapter, string $method, string $path) {
     $site = FakeSite::fromFixture('healthy');
     failProbe($site, $adapter, $method);
 
@@ -79,6 +79,7 @@ it('nulls only the field whose probe throws and logs nothing (CAP-3, AD-16)', fu
 
     expect($report)->toBe(Fixtures::with(Fixtures::report('healthy'), $path, null))
         ->and(json_encode($report))->not->toContain('secret')
+        ->and($site->log->warnings)->toBe([['probe_failed', ['probe' => $path]]])
     ;
 })->with([
     ['craft', 'version', 'craft.version'],
@@ -94,13 +95,38 @@ it('nulls only the field whose probe throws and logs nothing (CAP-3, AD-16)', fu
     ['php', 'opcacheEnabled', 'php.opcacheEnabled'],
     ['php', 'memoryLimit', 'php.memoryLimit'],
     ['php', 'maxExecutionTime', 'php.maxExecutionTime'],
-    ['updates', 'hasCachedUpdateInfo', 'updates.checkSucceeded'],
     ['updates', 'migrationsPending', 'updates.migrationsPending'],
     ['health', 'queueTotalJobs', 'health.queueTotalJobs'],
     ['health', 'queueFailedJobs', 'health.queueFailedJobs'],
     ['health', 'deprecationWarnings', 'health.deprecationWarnings'],
     ['health', 'pendingProjectConfigChanges', 'health.pendingProjectConfigChanges'],
 ]);
+
+it('logs nothing when every probe answers', function(string $name) {
+    $site = FakeSite::fromFixture($name);
+    $site->build();
+
+    expect($site->log->warnings)->toBe([]);
+})->with(['healthy', 'critical-plugin-release']);
+
+it('still builds the report when a probe failure cannot be logged', function() {
+    $site = FakeSite::fromFixture('healthy');
+    $site->craft->throwing[] = 'version';
+    $site->log->throwing[] = 'warning';
+
+    expect($site->build())->toBe(Fixtures::with(Fixtures::report('healthy'), 'craft.version', null))
+        ->and($site->log->warnings)->toBe([['probe_failed', ['probe' => 'craft.version']]])
+    ;
+});
+
+it('passes the update check timeout to the updates probe', function() {
+    $site = FakeSite::fromFixture('healthy');
+    $site->updateCheckTimeout = 7;
+
+    $site->build();
+
+    expect($site->updates->checkTimeouts)->toBe([7]);
+});
 
 it('nulls a field whose probe returns null', function(string $property, string $path) {
     $site = FakeSite::fromFixture('healthy');
@@ -118,30 +144,37 @@ it('reports no plugins when the plugin probe throws', function() {
     $site = FakeSite::fromFixture('healthy');
     $site->plugins->throwing[] = 'installedPlugins';
 
-    expect($site->build())->toBe(Fixtures::with(Fixtures::report('healthy'), 'plugins', []));
+    expect($site->build())->toBe(Fixtures::with(Fixtures::report('healthy'), 'plugins', []))
+        ->and($site->log->warnings)->toBe([['probe_failed', ['probe' => 'plugins']]])
+    ;
 });
 
-it('reports unknown totals and no packages when the update probe throws', function() {
+it('reports an unknown check, not an all-clear, when the update probe throws with a cache entry present', function() {
     $site = FakeSite::fromFixture('critical-plugin-release');
     $site->updates->throwing[] = 'availableUpdates';
 
     $report = $site->build();
 
-    expect($report['updates'])->toBe([
-        'checkSucceeded' => true,
-        'total' => null,
-        'criticalAvailable' => null,
-        'migrationsPending' => false,
-        'packages' => [],
-    ]);
+    expect($site->updates->hasCachedUpdateInfo)->toBeTrue()
+        ->and($site->updates->calls)->toBe(['updateCheck'])
+        ->and($report['updates'])->toBe([
+            'checkSucceeded' => null,
+            'total' => null,
+            'criticalAvailable' => null,
+            'migrationsPending' => false,
+            'packages' => [],
+        ])
+        ->and($site->log->warnings)->toBe([['probe_failed', ['probe' => 'updates.check']]])
+        ->and(droppedKeys($report, $site->clock->now))->toBe(0)
+    ;
 });
 
-it('fetches the updates before reading the cache entry Craft fills', function() {
-    $site = FakeSite::fromFixture('healthy');
+it('asks for the update check once per report', function() {
+    $site = FakeSite::fromFixture('critical-plugin-release');
 
     $site->build();
 
-    expect($site->updates->calls)->toBe(['availableUpdates', 'hasCachedUpdateInfo']);
+    expect($site->updates->calls)->toBe(['updateCheck']);
 });
 
 it('reports a failed update check with no packages and unknown totals', function() {
@@ -178,6 +211,7 @@ it('reports criticality as unknown when a critical probe throws and none is know
     expect(Fixtures::get($report, 'updates.packages.0.critical'))->toBeNull()
         ->and(Fixtures::get($report, 'updates.criticalAvailable'))->toBeNull()
         ->and(droppedKeys($report, $site->clock->now))->toBe(0)
+        ->and($site->log->warnings)->toBe([['probe_failed', ['probe' => 'updates.critical']]])
     ;
 });
 
@@ -259,12 +293,34 @@ it('nulls update fields that fail the protocol pattern or enum', function() {
         'latestVersion' => null,
         'releasesBehind' => 2,
         'critical' => false,
-        'breaking' => false,
+        'breaking' => null,
         'abandoned' => true,
         'replacement' => null,
         'status' => null,
     ]]);
 });
+
+it('reports breaking as unknown when the update status is unrecognised', function(string $status, ?bool $breaking, ?string $reported) {
+    $site = FakeSite::fromFixture('healthy');
+    $site->updates->availableUpdates = [
+        new PackageUpdate(PackageType::Plugin, 'seomatic', 'vendor/seomatic', ['5.2.0'], $status, false, null),
+    ];
+    $site->updates->critical['plugin:seomatic'] = false;
+
+    $report = $site->build();
+
+    expect(Fixtures::get($report, 'updates.packages.0.breaking'))->toBe($breaking)
+        ->and(Fixtures::get($report, 'updates.packages.0.status'))->toBe($reported)
+        ->and(droppedKeys($report, $site->clock->now))->toBe(0)
+    ;
+})->with([
+    'breakpoint' => ['breakpoint', true, 'breakpoint'],
+    'eligible' => ['eligible', false, 'eligible'],
+    'expired' => ['expired', false, 'expired'],
+    'unrecognised' => ['retired', null, null],
+    'wrong case' => ['Breakpoint', null, null],
+    'empty' => ['', null, null],
+]);
 
 it('reports no current version for an update to a plugin that is not installed', function() {
     $site = FakeSite::fromFixture('healthy');

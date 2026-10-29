@@ -19,12 +19,14 @@ use watchkeeperhq\protocol\Schema\UpdatePackage;
 use watchkeeperhq\protocol\Schema\UpdatesInfo;
 use watchkeeperhq\protocol\Schema\UpdateStatus;
 use watchkeeperhq\protocol\Schema\ValidatedReport;
+use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\CraftAdapter;
 use watchkeeperhq\watchkeeper\adapters\HealthAdapter;
 use watchkeeperhq\watchkeeper\adapters\InstalledPlugin;
 use watchkeeperhq\watchkeeper\adapters\PackageUpdate;
 use watchkeeperhq\watchkeeper\adapters\PhpAdapter;
 use watchkeeperhq\watchkeeper\adapters\PluginsAdapter;
+use watchkeeperhq\watchkeeper\adapters\UpdateCheck;
 use watchkeeperhq\watchkeeper\adapters\UpdatesAdapter;
 
 class ReportBuilder
@@ -36,16 +38,17 @@ class ReportBuilder
         private readonly PluginsAdapter $plugins,
         private readonly HealthAdapter $health,
         private readonly Clock $clock,
+        private readonly AgentLog $log,
     ) {
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function build(int $pushInterval, string $agentVersion): array
+    public function build(int $pushInterval, string $agentVersion, int $updateCheckTimeout): array
     {
         $now = $this->clock->now();
-        $craftVersion = ProtocolValues::matching($this->probe($this->craft->version(...)), ProtocolValues::VERSION);
+        $craftVersion = ProtocolValues::matching($this->probe('craft.version', $this->craft->version(...)), ProtocolValues::VERSION);
         $plugins = $this->plugins();
 
         $report = (new ValidatedReport(
@@ -55,7 +58,7 @@ class ReportBuilder
             craft: $this->craftInfo($craftVersion),
             php: $this->phpInfo(),
             config: $this->configInfo(),
-            updates: $this->updatesInfo($craftVersion, $plugins),
+            updates: $this->updatesInfo($craftVersion, $plugins, $updateCheckTimeout),
             plugins: $plugins,
             health: $this->healthInfo(),
         ))->toArray();
@@ -67,50 +70,54 @@ class ReportBuilder
 
     private function craftInfo(?string $version): CraftInfo
     {
-        $edition = $this->probe($this->craft->editionHandle(...));
+        $edition = $this->probe('craft.edition', $this->craft->editionHandle(...));
 
         return new CraftInfo(
             version: $version,
             edition: $edition === null ? null : Edition::tryFrom($edition),
-            environment: ProtocolValues::environment($this->probe($this->craft->environment(...))),
-            maintenanceMode: $this->probe($this->craft->maintenanceMode(...)),
+            environment: ProtocolValues::environment($this->probe('craft.environment', $this->craft->environment(...))),
+            maintenanceMode: $this->probe('craft.maintenanceMode', $this->craft->maintenanceMode(...)),
         );
     }
 
     private function phpInfo(): PhpInfo
     {
         return new PhpInfo(
-            version: ProtocolValues::matching($this->probe($this->php->version(...)), ProtocolValues::VERSION),
-            opcacheEnabled: $this->probe($this->php->opcacheEnabled(...)),
-            memoryLimit: ProtocolValues::matching($this->probe($this->php->memoryLimit(...)), ProtocolValues::MEMORY_LIMIT),
-            maxExecutionTime: ProtocolValues::count($this->probe($this->php->maxExecutionTime(...))),
+            version: ProtocolValues::matching($this->probe('php.version', $this->php->version(...)), ProtocolValues::VERSION),
+            opcacheEnabled: $this->probe('php.opcacheEnabled', $this->php->opcacheEnabled(...)),
+            memoryLimit: ProtocolValues::matching($this->probe('php.memoryLimit', $this->php->memoryLimit(...)), ProtocolValues::MEMORY_LIMIT),
+            maxExecutionTime: ProtocolValues::count($this->probe('php.maxExecutionTime', $this->php->maxExecutionTime(...))),
         );
     }
 
     private function configInfo(): ConfigInfo
     {
         return new ConfigInfo(
-            devMode: $this->probe($this->craft->devMode(...)),
-            allowAdminChanges: $this->probe($this->craft->allowAdminChanges(...)),
-            allowUpdates: $this->probe($this->craft->allowUpdates(...)),
-            securityKeySet: $this->probe($this->craft->securityKeySet(...)),
-            sendPoweredByHeader: $this->probe($this->craft->sendPoweredByHeader(...)),
+            devMode: $this->probe('config.devMode', $this->craft->devMode(...)),
+            allowAdminChanges: $this->probe('config.allowAdminChanges', $this->craft->allowAdminChanges(...)),
+            allowUpdates: $this->probe('config.allowUpdates', $this->craft->allowUpdates(...)),
+            securityKeySet: $this->probe('config.securityKeySet', $this->craft->securityKeySet(...)),
+            sendPoweredByHeader: $this->probe('config.sendPoweredByHeader', $this->craft->sendPoweredByHeader(...)),
         );
     }
 
     /**
      * @param list<PluginInfo> $plugins
      */
-    private function updatesInfo(?string $craftVersion, array $plugins): UpdatesInfo
+    private function updatesInfo(?string $craftVersion, array $plugins, int $updateCheckTimeout): UpdatesInfo
     {
-        // Fetching the updates first lets Craft fill its cache, so the cache entry read next reflects this check.
-        $available = $this->probe($this->updates->availableUpdates(...));
-        $checkSucceeded = $this->probe($this->updates->hasCachedUpdateInfo(...));
-        $migrationsPending = $this->probe($this->updates->migrationsPending(...));
+        $check = $this->probe('updates.check', fn (): UpdateCheck => $this->updates->updateCheck($updateCheckTimeout));
+        $migrationsPending = $this->probe('updates.migrationsPending', $this->updates->migrationsPending(...));
 
-        if ($available === null || $checkSucceeded === false) {
-            return new UpdatesInfo($checkSucceeded, null, null, $migrationsPending, []);
+        if ($check === null) {
+            return new UpdatesInfo(null, null, null, $migrationsPending, []);
         }
+
+        if (! $check->succeeded) {
+            return new UpdatesInfo(false, null, null, $migrationsPending, []);
+        }
+
+        $available = $check->packages;
 
         $currentVersions = [PackageType::Cms->value . ':craft' => $craftVersion];
 
@@ -128,7 +135,7 @@ class ReportBuilder
         ));
 
         return new UpdatesInfo(
-            checkSucceeded: $checkSucceeded,
+            checkSucceeded: true,
             total: count($available),
             criticalAvailable: $this->anyCritical($allPackages),
             migrationsPending: $migrationsPending,
@@ -138,6 +145,8 @@ class ReportBuilder
 
     private function package(PackageUpdate $update, ?string $currentVersion): UpdatePackage
     {
+        $status = UpdateStatus::tryFrom($update->status);
+
         return new UpdatePackage(
             type: $update->type,
             handle: $update->handle,
@@ -145,12 +154,21 @@ class ReportBuilder
             currentVersion: $currentVersion,
             latestVersion: ProtocolValues::matching($update->releaseVersions[0] ?? null, ProtocolValues::VERSION),
             releasesBehind: ProtocolValues::count(count($update->releaseVersions)),
-            critical: $this->probe(fn (): bool => $this->updates->isCritical($update->type, $update->handle)),
-            breaking: $update->status === UpdateStatus::Breakpoint->value,
+            critical: $this->critical($update),
+            breaking: $status === null ? null : $status === UpdateStatus::Breakpoint,
             abandoned: $update->abandoned,
             replacement: ProtocolValues::matching($update->replacementName, ProtocolValues::REPLACEMENT),
-            status: UpdateStatus::tryFrom($update->status),
+            status: $status,
         );
+    }
+
+    private function critical(PackageUpdate $update): ?bool
+    {
+        if ($update->critical === null) {
+            $this->logFailure('updates.critical');
+        }
+
+        return $update->critical;
     }
 
     /**
@@ -173,7 +191,7 @@ class ReportBuilder
     private function plugins(): array
     {
         $installed = array_values(array_filter(
-            $this->probe($this->plugins->installedPlugins(...)) ?? [],
+            $this->probe('plugins', $this->plugins->installedPlugins(...)) ?? [],
             fn (InstalledPlugin $plugin): bool => ProtocolValues::matching($plugin->handle, ProtocolValues::HANDLE) !== null,
         ));
 
@@ -192,10 +210,10 @@ class ReportBuilder
     private function healthInfo(): HealthInfo
     {
         return new HealthInfo(
-            queueTotalJobs: ProtocolValues::count($this->probe($this->health->queueTotalJobs(...))),
-            queueFailedJobs: ProtocolValues::count($this->probe($this->health->queueFailedJobs(...))),
-            deprecationWarnings: ProtocolValues::count($this->probe($this->health->deprecationWarnings(...))),
-            pendingProjectConfigChanges: $this->probe($this->health->pendingProjectConfigChanges(...)),
+            queueTotalJobs: ProtocolValues::count($this->probe('health.queueTotalJobs', $this->health->queueTotalJobs(...))),
+            queueFailedJobs: ProtocolValues::count($this->probe('health.queueFailedJobs', $this->health->queueFailedJobs(...))),
+            deprecationWarnings: ProtocolValues::count($this->probe('health.deprecationWarnings', $this->health->deprecationWarnings(...))),
+            pendingProjectConfigChanges: $this->probe('health.pendingProjectConfigChanges', $this->health->pendingProjectConfigChanges(...)),
         );
     }
 
@@ -205,12 +223,23 @@ class ReportBuilder
      * @param callable(): T $probe
      * @return T|null
      */
-    private function probe(callable $probe): mixed
+    private function probe(string $name, callable $probe): mixed
     {
         try {
             return $probe();
         } catch (Throwable) {
+            $this->logFailure($name);
+
             return null;
+        }
+    }
+
+    private function logFailure(string $probe): void
+    {
+        try {
+            $this->log->warning('probe_failed', ['probe' => $probe]);
+        } catch (Throwable) {
+            // A log that cannot be written must not fail the report.
         }
     }
 }

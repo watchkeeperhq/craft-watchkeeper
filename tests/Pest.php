@@ -117,7 +117,8 @@ function encodedReportAt(string $generatedAt, int $pushInterval): string
         new watchkeeperhq\watchkeeper\adapters\RuntimePluginsAdapter(),
         new watchkeeperhq\watchkeeper\adapters\RuntimeHealthAdapter(),
         new watchkeeperhq\watchkeeper\tests\Support\FixedClock(strtotime($generatedAt) ?: throw new RuntimeException('Bad generatedAt.')),
-    )))->encode($pushInterval, (new watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter())->version());
+        new watchkeeperhq\watchkeeper\tests\Support\RecordingLog(),
+    )))->encode($pushInterval, (new watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter())->version(), watchkeeperhq\watchkeeper\services\AgentSettings::DEFAULT_TIMEOUT);
 }
 
 function generatedAt(string $body): string

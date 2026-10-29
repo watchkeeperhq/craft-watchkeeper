@@ -24,6 +24,10 @@ class FakeSite
 
     public FixedClock $clock;
 
+    public RecordingLog $log;
+
+    public int $updateCheckTimeout = 10;
+
     /** @var array<mixed> */
     private array $report;
 
@@ -38,6 +42,7 @@ class FakeSite
         $this->updates = new FakeUpdatesAdapter();
         $this->plugins = new FakePluginsAdapter();
         $this->health = new FakeHealthAdapter();
+        $this->log = new RecordingLog();
         $this->clock = new FixedClock(strtotime($this->string('generatedAt')) ?: throw new RuntimeException('Bad generatedAt.'));
     }
 
@@ -55,7 +60,7 @@ class FakeSite
 
     public function builder(): ReportBuilder
     {
-        return new ReportBuilder($this->craft, $this->php, $this->updates, $this->plugins, $this->health, $this->clock);
+        return new ReportBuilder($this->craft, $this->php, $this->updates, $this->plugins, $this->health, $this->clock, $this->log);
     }
 
     /**
@@ -63,7 +68,7 @@ class FakeSite
      */
     public function build(): array
     {
-        return $this->builder()->build($this->int('pushInterval') ?? 3600, $this->string('agentVersion'));
+        return $this->builder()->build($this->int('pushInterval') ?? 3600, $this->string('agentVersion'), $this->updateCheckTimeout);
     }
 
     private function seedCraft(): void

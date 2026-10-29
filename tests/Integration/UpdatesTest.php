@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use craft\services\Api;
 use craft\services\Updates;
+use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
 use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
 use watchkeeperhq\watchkeeper\tests\Support\RecordingCache;
 
@@ -21,9 +21,12 @@ function offlineUpdates(): array
     return [new Updates(), $api, $cache];
 }
 
+beforeEach(function() {
+    CraftComponents::save(['api', 'cache']);
+});
+
 afterEach(function() {
-    craftApp()->set('api', new Api());
-    craftApp()->set('cache', new yii\caching\FileCache(['cachePath' => '@storage/runtime/cache']));
+    CraftComponents::restore();
 });
 
 it('boots a Craft console application with the plugin installed', function() {

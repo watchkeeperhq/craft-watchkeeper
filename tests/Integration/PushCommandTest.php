@@ -178,6 +178,30 @@ function cachedTimestamp(string $key): mixed
     return craftCache()->get($key);
 }
 
+// A fresh Craft process caches the stored project config in the site's own cache while booting, before any plugin code runs.
+function bootProjectConfigCacheFile(): string
+{
+    $cache = CraftComponents::saved('cache');
+
+    if (! $cache instanceof yii\caching\FileCache) {
+        throw new RuntimeException('The site cache is not a file cache.');
+    }
+
+    $file = (fn (): string => $this->getCacheFile($this->buildKey(ProjectConfig::STORED_CACHE_KEY)))->call($cache);
+
+    return substr((string) realpath(dirname($file)) . '/' . basename($file), strlen((string) realpath(__DIR__ . '/../_craft')));
+}
+
+/**
+ * @param array<string, string> $before
+ * @param array<string, string> $after
+ * @return list<string>
+ */
+function changedFiles(array $before, array $after): array
+{
+    return array_values(array_unique([...array_keys(array_diff_assoc($after, $before)), ...array_keys(array_diff_key($before, $after))]));
+}
+
 beforeEach(function() {
     CraftComponents::save(['api', 'cache', 'updates']);
 
@@ -282,12 +306,12 @@ it('does not follow a redirect', function(int $status) {
 })->with(['moved permanently' => [301], 'found' => [302], 'temporary redirect' => [307]]);
 
 it('gives up after the configured timeout and records the attempt', function() {
-    pushStub()->respond(202, delaySeconds: 4);
+    pushStub()->respond(202, delaySeconds: 8);
     $started = microtime(true);
 
     [$exitCode, $output] = runPush(loopback(), pushDashboardUrl(), ['timeout' => 1]);
 
-    expect(microtime(true) - $started)->toBeLessThan(2.0)
+    expect(microtime(true) - $started)->toBeLessThan(4.0)
         ->and($exitCode)->toBe(1)
         ->and($output)->toBe('Not delivered: the dashboard could not be reached.' . PHP_EOL)
         ->and(pushStub()->requests())->toHaveCount(1)
@@ -425,7 +449,7 @@ it('reports a cold push in a fresh process with only the attempt and success wri
             'pendingProjectConfigChanges' => false,
         ]])
         ->and(databaseSnapshot())->toBe($database)
-        ->and(siteFilesSnapshot())->toBe($files)
+        ->and(changedFiles($files, siteFilesSnapshot()))->toBeIn([[], [bootProjectConfigCacheFile()]])
     ;
 });
 

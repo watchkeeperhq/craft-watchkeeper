@@ -20,34 +20,15 @@ class SelfSignedTlsServer
 
     public static function start(): self
     {
-        $port = DashboardStub::freePort();
-        $directory = sys_get_temp_dir() . '/watchkeeper-tls-' . bin2hex(random_bytes(8));
-
-        if (! mkdir($directory, 0700)) {
-            throw new RuntimeException('Cannot create the TLS server directory.');
-        }
-
+        $directory = TestServerProcess::directory('tls');
         file_put_contents("{$directory}/server.pem", self::selfSignedPem());
-
-        $process = proc_open(
-            [PHP_BINARY, '-d', 'pcov.enabled=0', __DIR__ . '/tls-stub-server.php', (string) $port, "{$directory}/server.pem", "{$directory}/requests.log"],
-            [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
-            $pipes,
+        [$process, $port] = TestServerProcess::start(
+            [PHP_BINARY, '-d', 'pcov.enabled=0', __DIR__ . '/tls-stub-server.php', "{$directory}/port", "{$directory}/server.pem", "{$directory}/requests.log"],
+            $directory,
+            "{$directory}/port",
         );
 
-        if (! is_resource($process)) {
-            throw new RuntimeException('Cannot start the TLS server.');
-        }
-
-        $server = new self($port, $directory, $process);
-
-        if (! DashboardStub::waitForPort($port)) {
-            $server->stop();
-
-            throw new RuntimeException('The TLS server did not start.');
-        }
-
-        return $server;
+        return new self($port, $directory, $process);
     }
 
     /**
@@ -62,14 +43,7 @@ class SelfSignedTlsServer
 
     public function stop(): void
     {
-        proc_terminate($this->process);
-        proc_close($this->process);
-
-        foreach (glob("{$this->directory}/*") ?: [] as $file) {
-            unlink($file);
-        }
-
-        rmdir($this->directory);
+        TestServerProcess::stop($this->process, $this->directory);
     }
 
     private static function selfSignedPem(): string

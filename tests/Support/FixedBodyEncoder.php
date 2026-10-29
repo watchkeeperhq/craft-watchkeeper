@@ -13,7 +13,7 @@ class FixedBodyEncoder extends ReportEncoder
     ) {
     }
 
-    public function encode(int $pushInterval, string $agentVersion): string
+    public function encode(int $pushInterval, string $agentVersion, int $updateCheckTimeout): string
     {
         return $this->body;
     }

@@ -18,7 +18,7 @@ it('prints exactly the body the encoder produces for the same clock and state (C
     $result = (new Preview($agent, new ReportEncoder($site->builder())))->run();
 
     expect($result->exitCode)->toBe(0)
-        ->and($result->lines)->toBe([(new ReportEncoder($site->builder()))->encode(900, '1.2.3')])
+        ->and($result->lines)->toBe([(new ReportEncoder($site->builder()))->encode(900, '1.2.3', 10)])
         ->and(json_decode($result->lines[0], true, 512, JSON_THROW_ON_ERROR))->toBe([
             ...Fixtures::report('critical-plugin-release'),
             'agentVersion' => '1.2.3',
@@ -79,4 +79,20 @@ it('fails with one line and no detail when the report cannot be built', function
     'agent version the protocol rejects' => [null, 'not a version'],
     'settings cannot be read' => ['settings', '1.0.0'],
     'version cannot be read' => ['version', '1.0.0'],
+]);
+
+it('bounds Craft\'s update check by the timeout setting, or the default when it is invalid', function(int|string|null $timeout, int $expected) {
+    $site = FakeSite::fromFixture('healthy');
+    $agent = new FakeAgentAdapter();
+    $agent->timeout = $timeout;
+
+    $result = (new Preview($agent, new ReportEncoder($site->builder())))->run();
+
+    expect($result->exitCode)->toBe(0)
+        ->and($site->updates->checkTimeouts)->toBe([$expected])
+    ;
+})->with([
+    'configured' => [25, 25],
+    'not set' => [null, 10],
+    'invalid' => ['soon', 10],
 ]);

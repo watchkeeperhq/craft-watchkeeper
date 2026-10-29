@@ -13,7 +13,7 @@ it('encodes the builder output with fixed flags (CAP-3)', function(string $name)
     $pushInterval = is_int($report['pushInterval']) ? $report['pushInterval'] : 0;
     $agentVersion = is_string($report['agentVersion']) ? $report['agentVersion'] : '';
 
-    $body = (new ReportEncoder($site->builder()))->encode($pushInterval, $agentVersion);
+    $body = (new ReportEncoder($site->builder()))->encode($pushInterval, $agentVersion, 10);
 
     expect($body)->toBe(json_encode(Fixtures::report($name), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))
         ->and(json_decode($body, true, 512, JSON_THROW_ON_ERROR))->toBe($report)
@@ -24,7 +24,7 @@ it('encodes the builder output with fixed flags (CAP-3)', function(string $name)
 it('leaves slashes in package names unescaped', function() {
     $site = FakeSite::fromFixture('critical-craft-release');
 
-    $body = (new ReportEncoder($site->builder()))->encode(3600, '1.0.0');
+    $body = (new ReportEncoder($site->builder()))->encode(3600, '1.0.0', 10);
 
     expect($body)->toContain('"craftcms/cms"')
         ->and($body)->not->toContain('\\/')

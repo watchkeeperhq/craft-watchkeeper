@@ -40,8 +40,8 @@
     "scripts": {
         "lint": "pint --test",
         "analyse": "phpstan analyse --memory-limit=1G",
-        "test": "pest",
-        "test:coverage": "pest --coverage --min=100",
+        "test": "pest --order-by=random",
+        "test:coverage": "pest --order-by=random --coverage --min=100",
         "mutate": "pest --mutate",
         "audit": "composer audit",
         "check": [

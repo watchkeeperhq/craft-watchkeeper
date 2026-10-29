@@ -19,6 +19,7 @@ class PackageUpdate
         public readonly string $status,
         public readonly bool $abandoned,
         public readonly ?string $replacementName,
+        public readonly ?bool $critical = null,
     ) {
     }
 }

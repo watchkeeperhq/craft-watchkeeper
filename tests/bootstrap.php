@@ -10,9 +10,16 @@ $host = getenv('DB_HOST') ?: '127.0.0.1';
 $port = getenv('DB_PORT') ?: '5432';
 $database = getenv('DB_DATABASE') ?: 'watchkeeper_agent_test';
 
+if (preg_match('/^[a-z0-9_]{1,58}_test$/', $database) !== 1) {
+    fwrite(STDERR, "Refusing DB_DATABASE=$database: use lowercase letters, digits and underscores, ending in _test.\n");
+
+    exit(1);
+}
+
 foreach ([
     'CRAFT_BASE_PATH' => __DIR__ . '/_craft',
     'CRAFT_VENDOR_PATH' => dirname(__DIR__) . '/vendor',
+    'CRAFT_STORAGE_PATH' => __DIR__ . "/_craft/storage/$database",
     'CRAFT_ENVIRONMENT' => 'test',
     'CRAFT_APP_ID' => 'CraftCMS--watchkeeper-agent-test',
     'CRAFT_LICENSE_KEY' => str_repeat('0', 250),
@@ -22,12 +29,6 @@ foreach ([
 ] as $name => $value) {
     putenv("$name=$value");
     $_SERVER[$name] = $_ENV[$name] = $value;
-}
-
-if (preg_match('/^[a-z0-9_]{1,58}_test$/', $database) !== 1) {
-    fwrite(STDERR, "Refusing DB_DATABASE=$database: use lowercase letters, digits and underscores, ending in _test.\n");
-
-    exit(1);
 }
 
 try {
@@ -53,18 +54,31 @@ if ($exists->fetchColumn() === false) {
     }
 }
 
+$site = new PDO("pgsql:host=$host;port=$port;dbname=$database", 'watchkeeper', 'watchkeeper', [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+]);
+$infoTable = $site->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'info'");
+$installed = $infoTable !== false && (int) $infoTable->fetchColumn() === 1;
+
+if ($installed) {
+    $infoRow = $site->query('SELECT COUNT(*) FROM public.info WHERE id = 1');
+    $installed = $infoRow !== false && (int) $infoRow->fetchColumn() === 1;
+}
+
+$site = null;
+
+// Project config and storage left by an earlier database of the same name must not leak into a fresh install.
+if (! $installed) {
+    craft\helpers\FileHelper::removeDirectory(__DIR__ . "/_craft/config/project/$database");
+    craft\helpers\FileHelper::removeDirectory(__DIR__ . "/_craft/storage/$database");
+}
+
 $appType = 'console';
 
 /** @var Application $app */
 $app = require dirname(__DIR__) . '/vendor/craftcms/cms/bootstrap/console.php';
 
 if (! $app->getIsInstalled(true)) {
-    $projectConfig = __DIR__ . '/_craft/config/project';
-
-    foreach (glob("$projectConfig/*") ?: [] as $file) {
-        unlink($file);
-    }
-
     $exitCode = $app->runAction('install/craft', [
         'email' => 'test@example.com',
         'username' => 'admin',

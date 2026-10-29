@@ -65,7 +65,7 @@ class PushClient
         $keyId = ['keyId' => $keyPair->keyId()->value];
 
         try {
-            $body = $this->encoder->encode($pushInterval, $this->agent->version());
+            $body = $this->encoder->encode($pushInterval, $this->agent->version(), $timeout);
         } catch (Throwable) {
             return $this->fail(new PushResult(PushOutcome::ReportFailed), $keyId);
         }

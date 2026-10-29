@@ -5,9 +5,10 @@ declare(strict_types=1);
 use craft\models\UpdateRelease;
 use craft\services\ProjectConfig;
 use craft\services\Updates;
-use watchkeeperhq\protocol\Schema\PackageType;
 use watchkeeperhq\protocol\Schema\ReportValidator;
+use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\CraftAdapter;
+use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\CraftApplication;
 use watchkeeperhq\watchkeeper\adapters\RuntimeCraftAdapter;
 use watchkeeperhq\watchkeeper\adapters\RuntimeHealthAdapter;
@@ -20,7 +21,10 @@ use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
 use watchkeeperhq\watchkeeper\tests\Support\FakeCraftAdapter;
 use watchkeeperhq\watchkeeper\tests\Support\Fixtures;
 use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
-use watchkeeperhq\watchkeeper\tests\Support\PluginsWithUninstalled;
+use watchkeeperhq\watchkeeper\tests\Support\PluginsWithExtra;
+use watchkeeperhq\watchkeeper\tests\Support\ReadCountingCache;
+use watchkeeperhq\watchkeeper\tests\Support\RecordingLog;
+use watchkeeperhq\watchkeeper\tests\Support\StallingServer;
 use craft\helpers\App;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
@@ -63,7 +67,7 @@ const UPDATE_DATA = [
 /**
  * @return array<string, mixed>
  */
-function buildCraftReport(?CraftAdapter $craft = null): array
+function buildCraftReport(?CraftAdapter $craft = null, ?AgentLog $log = null, int $updateCheckTimeout = 10): array
 {
     return (new ReportBuilder(
         $craft ?? new RuntimeCraftAdapter(),
@@ -72,7 +76,8 @@ function buildCraftReport(?CraftAdapter $craft = null): array
         new RuntimePluginsAdapter(),
         new RuntimeHealthAdapter(),
         new SystemClock(),
-    ))->build(3600, '1.0.0');
+        $log ?? new RecordingLog(),
+    ))->build(3600, '1.0.0', $updateCheckTimeout);
 }
 
 function seedUpdateCache(): void
@@ -322,9 +327,14 @@ it('reports a disabled plugin as installed but not enabled', function() {
 });
 
 it('leaves out plugins that are present but not installed', function() {
-    craftApp()->set('plugins', new PluginsWithUninstalled(craftApp()->getPlugins()));
+    craftApp()->set('plugins', new PluginsWithExtra(
+        craftApp()->getPlugins(),
+        ['uninstalled' => ['name' => 'Aardvark', 'packageName' => 'vendor/uninstalled', 'version' => '1.0.0']],
+    ));
 
-    expect(array_column((array) buildCraftReport()['plugins'], 'handle'))->toBe(['watchkeeper']);
+    expect(craftApp()->getPlugins()->getComposerPluginInfo('uninstalled'))->not->toBeNull()
+        ->and(array_column((array) buildCraftReport()['plugins'], 'handle'))->toBe(['watchkeeper'])
+    ;
 });
 
 it('counts queue jobs, failed jobs and deprecation warnings exactly', function() {
@@ -481,7 +491,8 @@ it('never sends release notes, keys, paths, account or site details', function()
     }
 });
 
-it('nulls a failing probe on real Craft without logging the exception text', function() {
+it('nulls a failing probe on real Craft and logs only the reason code', function() {
+    seedUpdateCache();
     $craft = new FakeCraftAdapter();
     $craft->throwing = ['version', 'environment'];
     $logger = Craft::getLogger();
@@ -492,8 +503,11 @@ it('nulls a failing probe on real Craft without logging the exception text', fun
     $before = count($logger->messages);
 
     try {
-        $report = buildCraftReport($craft);
-        $logged = array_map(fn (mixed $message): string => is_array($message) ? json_encode($message[0] ?? '') ?: '' : '', array_slice($logger->messages, $before));
+        $report = buildCraftReport($craft, new CraftAgentLog());
+        $logged = array_map(
+            fn (mixed $message): string => is_array($message) && is_string($message[0] ?? null) && is_string($message[2] ?? null) ? "{$message[2]} {$message[0]}" : '?',
+            array_slice($logger->messages, $before),
+        );
         $errorLogContents = (string) file_get_contents($errorLog);
     } finally {
         $logger->flushInterval = $flushInterval;
@@ -504,7 +518,10 @@ it('nulls a failing probe on real Craft without logging the exception text', fun
     expect(Fixtures::get($report, 'craft.version'))->toBeNull()
         ->and(Fixtures::get($report, 'craft.environment'))->toBeNull()
         ->and(Fixtures::get($report, 'craft.edition'))->toBe('pro')
-        ->and(implode("\n", $logged))->not->toContain('secret')
+        ->and($logged)->toBe([
+            'watchkeeper reason=probe_failed probe=craft.version',
+            'watchkeeper reason=probe_failed probe=craft.environment',
+        ])
         ->and($errorLogContents)->toBe('')
     ;
 });
@@ -543,25 +560,48 @@ it('reports no pending project config changes without regenerating a missing con
     }
 });
 
-it('reports a failed update check when the cache entry is missing', function() {
+it('checks for updates when the cache entry is missing and reports a failed check', function() {
     craftCache()->delete(craftApp()->getUpdates()->cacheKey);
 
-    expect((new RuntimeUpdatesAdapter())->hasCachedUpdateInfo())->toBeFalse();
-});
+    $check = (new RuntimeUpdatesAdapter())->updateCheck(10);
 
-it('reports a failed update check when Craft has no cache', function() {
-    craftApp()->set('cache', null);
-
-    expect((new RuntimeUpdatesAdapter())->hasCachedUpdateInfo())->toBeFalse()
-        ->and(buildCraftReport()['updates'])->toMatchArray(['checkSucceeded' => false, 'packages' => []])
+    expect($check->succeeded)->toBeFalse()
+        ->and($check->packages)->toBe([])
+        ->and(offlineApi()->calls)->toBe(1)
     ;
 });
 
-it('refuses to say whether an unknown package is critical', function() {
-    seedUpdateCache();
+it('reports an unknown update check when Craft has no cache', function() {
+    craftApp()->set('cache', null);
 
-    (new RuntimeUpdatesAdapter())->isCritical(PackageType::Plugin, 'missing');
-})->throws(RuntimeException::class);
+    $log = new RecordingLog();
+
+    expect(buildCraftReport(log: $log)['updates'])->toBe([
+            'checkSucceeded' => null,
+            'total' => null,
+            'criticalAvailable' => null,
+            'migrationsPending' => false,
+            'packages' => [],
+        ])
+        ->and($log->warnings)->toContain(['probe_failed', ['probe' => 'updates.check']])
+    ;
+});
+
+it('reports criticality as unknown when a site listener fails while Craft asks a release', function() {
+    seedUpdateCache();
+    Event::on(UpdateRelease::class, UpdateRelease::EVENT_IS_CRITICAL, function() {
+        throw new RuntimeException('listener failed reading /var/www/secret');
+    });
+    $log = new RecordingLog();
+
+    $updates = buildCraftReport(log: $log)['updates'];
+
+    expect(Fixtures::get(['updates' => $updates], 'updates.packages.0.critical'))->toBeNull()
+        ->and(Fixtures::get(['updates' => $updates], 'updates.packages.1.critical'))->toBeFalse()
+        ->and(Fixtures::get(['updates' => $updates], 'updates.criticalAvailable'))->toBeNull()
+        ->and($log->warnings)->toBe([['probe_failed', ['probe' => 'updates.critical']]])
+    ;
+});
 
 it('fails clearly when Craft is not booted', function() {
     $app = Craft::$app;
@@ -606,4 +646,176 @@ it('counts failed queue jobs without touching expired reservations', function() 
     } finally {
         $db->createCommand()->delete('{{%queue}}')->execute();
     }
+});
+
+it('reflects a changed update cache entry in a long-running process', function() {
+    seedUpdateCache();
+    $first = Fixtures::get(buildCraftReport(), 'updates.packages.0.latestVersion');
+    $memoised = craftApp()->getUpdates()->getUpdates();
+    craftCache()->set(craftApp()->getUpdates()->cacheKey, [
+        'cms' => ['status' => 'eligible', 'packageName' => 'craftcms/cms', 'releases' => [['version' => '5.12.0', 'critical' => false]]],
+        'plugins' => [],
+    ], 86400);
+
+    $updates = buildCraftReport()['updates'];
+
+    expect($first)->toBe('5.11.7')
+        ->and(craftApp()->getUpdates()->getUpdates())->toBe($memoised)
+        ->and($memoised->cms->releases[0]->version ?? null)->toBe('5.11.7')
+        ->and(Fixtures::get(['updates' => $updates], 'updates.packages.0.latestVersion'))->toBe('5.12.0')
+        ->and(Fixtures::get(['updates' => $updates], 'updates.criticalAvailable'))->toBeFalse()
+        ->and(Fixtures::get(['updates' => $updates], 'updates.total'))->toBe(1)
+        ->and(offlineApi()->calls)->toBe(0)
+    ;
+});
+
+it('bounds Craft\'s own update check by the agent timeout and reports it as failed', function() {
+    $server = StallingServer::start();
+    $baseApiUrl = craftApp()->baseApiUrl;
+    craftApp()->baseApiUrl = "http://127.0.0.1:{$server->port}/v1/";
+    craftApp()->set('api', new craft\services\Api());
+    $client = craftApp()->getApi()->client;
+    $database = databaseSnapshot();
+    $projectConfig = projectConfigState();
+    $started = microtime(true);
+
+    try {
+        $updates = buildCraftReport(updateCheckTimeout: 1)['updates'];
+        $elapsed = microtime(true) - $started;
+        $accepted = $server->accepted();
+    } finally {
+        craftApp()->baseApiUrl = $baseApiUrl;
+        $server->stop();
+    }
+
+    expect($elapsed)->toBeLessThan(4.0)
+        ->and($accepted)->toBeGreaterThanOrEqual(1)
+        ->and($updates)->toBe([
+            'checkSucceeded' => false,
+            'total' => null,
+            'criticalAvailable' => null,
+            'migrationsPending' => false,
+            'packages' => [],
+        ])
+        ->and(craftCache()->get(craftApp()->getUpdates()->cacheKey))->toBe([])
+        ->and(craftApp()->getApi()->client)->toBe($client)
+        ->and(databaseSnapshot())->toBe($database)
+        ->and(projectConfigState())->toBe($projectConfig)
+    ;
+});
+
+it('gives Craft\'s update check a client with the agent timeout and Craft\'s API base URL', function() {
+    $api = new class () extends craft\services\Api {
+        /** @var list<array<string, mixed>> */
+        public array $configs = [];
+
+        /**
+         * @return array<mixed>
+         */
+        public function getUpdates(array $maxVersions = []): array
+        {
+            $this->configs[] = [
+                'base_uri' => ($uri = $this->client->getConfig('base_uri')) instanceof Psr\Http\Message\UriInterface ? (string) $uri : null,
+                'connect_timeout' => $this->client->getConfig('connect_timeout'),
+                'timeout' => $this->client->getConfig('timeout'),
+            ];
+
+            return [];
+        }
+    };
+    craftApp()->set('api', $api);
+    $client = $api->client;
+
+    buildCraftReport(updateCheckTimeout: 7);
+
+    expect($api->configs)->toBe([[
+        'base_uri' => craftApp()->baseApiUrl,
+        'connect_timeout' => 7,
+        'timeout' => 7,
+    ]])
+        ->and($client->getConfig('timeout'))->toBeNull()
+        ->and($api->client)->toBe($client)
+    ;
+});
+
+it('checks again in a long-running process once the cache entry has expired', function() {
+    seedUpdateCache();
+    craftApp()->getUpdates()->getUpdates();
+    craftCache()->delete(craftApp()->getUpdates()->cacheKey);
+
+    $updates = buildCraftReport()['updates'];
+
+    expect(offlineApi()->calls)->toBe(1)
+        ->and($updates)->toMatchArray(['checkSucceeded' => false, 'packages' => []])
+        ->and(craftCache()->get(craftApp()->getUpdates()->cacheKey))->toBe([])
+    ;
+});
+
+it('reads the update cache entry once per report however many packages it holds', function() {
+    $cache = new ReadCountingCache();
+    craftApp()->set('cache', $cache);
+    seedUpdateCache();
+    $cache->reads = [];
+
+    $updates = buildCraftReport()['updates'];
+
+    expect(count((array) Fixtures::get(['updates' => $updates], 'updates.packages')))->toBe(3)
+        ->and($cache->readsOf(craftApp()->getUpdates()->cacheKey))->toBe(1)
+    ;
+});
+
+it('ignores keys a newer Craft adds to the update cache entry, and malformed entries', function() {
+    $data = UPDATE_DATA;
+    $data['newTopLevel'] = ['anything'];
+    $data['cms']['newUpdateKey'] = 'x';
+    $data['cms']['releases'][0]['newReleaseKey'] = 'y';
+    $data['plugins']['watchkeeper']['newUpdateKey'] = 1;
+    $data['plugins']['malformed'] = 'not an update';
+    craftCache()->set(craftApp()->getUpdates()->cacheKey, $data, 86400);
+    $log = new RecordingLog();
+
+    $updates = buildCraftReport(log: $log)['updates'];
+    seedUpdateCache();
+
+    expect(fn () => new craft\models\Updates($data))->toThrow(yii\base\UnknownPropertyException::class)
+        ->and($updates)->toBe(buildCraftReport()['updates'])
+        ->and(Fixtures::get(['updates' => $updates], 'updates.total'))->toBe(3)
+        ->and($log->warnings)->toBe([])
+    ;
+});
+
+it('keeps a site\'s own API client middleware during the bounded update check', function() {
+    $seen = [];
+    $stack = GuzzleHttp\HandlerStack::create(new GuzzleHttp\Handler\MockHandler([
+        new GuzzleHttp\Psr7\Response(200, [], (string) json_encode(UPDATE_DATA)),
+    ]));
+    $stack->push(GuzzleHttp\Middleware::mapRequest(function(Psr\Http\Message\RequestInterface $request) use (&$seen) {
+        $seen[] = (string) $request->getUri();
+
+        return $request->withHeader('X-Site-Middleware', 'yes');
+    }));
+    $client = new GuzzleHttp\Client(['base_uri' => 'https://api.example.test/v1/', 'handler' => $stack]);
+    $api = new class (['client' => $client]) extends craft\services\Api {
+        /** @var list<array{mixed, mixed}> */
+        public array $bounds = [];
+
+        /**
+         * @param array<mixed> $options
+         */
+        public function request(string $method, string $uri, array $options = []): Psr\Http\Message\ResponseInterface
+        {
+            $this->bounds[] = [$this->client->getConfig('connect_timeout'), $this->client->getConfig('timeout')];
+
+            return parent::request($method, $uri, $options);
+        }
+    };
+    craftApp()->set('api', $api);
+
+    $updates = buildCraftReport(updateCheckTimeout: 6)['updates'];
+
+    expect($seen)->toBe(['https://api.example.test/v1/updates'])
+        ->and($api->bounds)->toBe([[6, 6]])
+        ->and($api->client)->toBe($client)
+        ->and($updates)->toMatchArray(['checkSucceeded' => true, 'total' => 3])
+    ;
 });

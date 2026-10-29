@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
-[$port, $certificate, $record] = array_map(fn (mixed $argument): string => is_string($argument) ? $argument : '', array_slice(is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : [], 1, 3)) + ['', '', ''];
+use watchkeeperhq\watchkeeper\tests\Support\TestServerProcess;
+
+require __DIR__ . '/TestServerProcess.php';
+
+[$portFile, $certificate, $record] = array_map(fn (mixed $argument): string => is_string($argument) ? $argument : '', array_slice(is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : [], 1, 3)) + ['', '', ''];
 
 $server = stream_socket_server(
-    "ssl://127.0.0.1:{$port}",
+    'ssl://127.0.0.1:0',
     $errorCode,
     $errorMessage,
     STREAM_SERVER_BIND | STREAM_SERVER_LISTEN,
@@ -15,6 +19,8 @@ $server = stream_socket_server(
 if ($server === false) {
     exit(1);
 }
+
+TestServerProcess::writePort($portFile, $server);
 
 for ($accepted = 0; $accepted < 1000; $accepted++) {
     $connection = @stream_socket_accept($server, 60);

@@ -13,8 +13,8 @@ class ReportEncoder
     ) {
     }
 
-    public function encode(int $pushInterval, string $agentVersion): string
+    public function encode(int $pushInterval, string $agentVersion, int $updateCheckTimeout): string
     {
-        return json_encode($this->builder->build($pushInterval, $agentVersion), self::FLAGS);
+        return json_encode($this->builder->build($pushInterval, $agentVersion, $updateCheckTimeout), self::FLAGS);
     }
 }

@@ -22,6 +22,11 @@ class CraftComponents
         }
     }
 
+    public static function saved(string $id): ?object
+    {
+        return self::$saved[$id] ?? null;
+    }
+
     public static function restore(): void
     {
         foreach (self::$saved as $id => $component) {

@@ -169,13 +169,15 @@ it('signs a request the dashboard rejects for any other host or path', function(
     'base path dropped' => ['dashboard.example.com:8443', '/api/v1/reports'],
 ]);
 
-it('passes the configured timeout to the transport', function() {
+it('passes the configured timeout to the transport and to Craft\'s update check', function() {
     $push = new PushHarness();
     $push->agent->timeout = 3;
 
     $push->push();
 
-    expect($push->transport->requests[0]['timeout'])->toBe(3);
+    expect($push->transport->requests[0]['timeout'])->toBe(3)
+        ->and($push->site->updates->checkTimeouts)->toBe([3])
+    ;
 });
 
 it('records the attempt but not the success when the dashboard answers anything but 202', function(int $status, PushOutcome $outcome, string $line) {

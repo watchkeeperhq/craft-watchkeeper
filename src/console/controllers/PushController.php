@@ -26,6 +26,7 @@ class PushController extends Controller
     public function actionIndex(): int
     {
         $clock = new SystemClock();
+        $log = new CraftAgentLog();
         $encoder = new ReportEncoder(new ReportBuilder(
             new RuntimeCraftAdapter(),
             new RuntimePhpAdapter(),
@@ -33,6 +34,7 @@ class PushController extends Controller
             new RuntimePluginsAdapter(),
             new RuntimeHealthAdapter(),
             $clock,
+            $log,
         ));
         $client = new PushClient(
             new RuntimeAgentAdapter(),
@@ -41,7 +43,7 @@ class PushController extends Controller
             new RandomRequestIdGenerator(),
             $this->transport(),
             new CachePushStateWriter(),
-            new CraftAgentLog(),
+            $log,
         );
         $result = $client->push()->commandResult();
 
