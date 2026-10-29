@@ -6,7 +6,7 @@ namespace watchkeeperhq\watchkeeper\tests\Support;
 
 use watchkeeperhq\protocol\Contracts\Clock;
 use watchkeeperhq\protocol\Contracts\RequestIdStore;
-use watchkeeperhq\protocol\Contracts\SiteKey;
+use watchkeeperhq\protocol\Keys\SiteKey;
 use watchkeeperhq\protocol\Contracts\SiteKeyLookup;
 use watchkeeperhq\protocol\Envelope\Verifier;
 use watchkeeperhq\protocol\Envelope\VerifiedRequest;

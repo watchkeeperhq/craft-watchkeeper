@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace watchkeeperhq\watchkeeper\console\controllers;
 
 use craft\console\Controller;
-use watchkeeperhq\protocol\Contracts\RandomRequestIdGenerator;
+use watchkeeperhq\protocol\Envelope\RandomRequestIdGenerator;
 use watchkeeperhq\watchkeeper\adapters\CachePushStateWriter;
 use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;

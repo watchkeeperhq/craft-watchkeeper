@@ -11,6 +11,15 @@ function manifest(): array
     return json_decode((string) file_get_contents(__DIR__ . '/../composer.json'), true, 512, JSON_THROW_ON_ERROR);
 }
 
+/**
+ * @return array{valid: list<array{name: string, baseUrl: string, host: string, path: string, url: string}>, invalid: list<array{name: string, baseUrl: string}>}
+ */
+function endpointVectors(): array
+{
+    /** @var array{valid: list<array{name: string, baseUrl: string, host: string, path: string, url: string}>, invalid: list<array{name: string, baseUrl: string}>} */
+    return json_decode((string) file_get_contents(__DIR__ . '/../vendor/watchkeeperhq/watchkeeper-protocol/vectors/endpoint.json'), true, 512, JSON_THROW_ON_ERROR);
+}
+
 function craftApp(): craft\console\Application
 {
     $app = Craft::$app;

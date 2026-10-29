@@ -7,7 +7,9 @@ use watchkeeperhq\watchkeeper\services\StatusReport;
 use watchkeeperhq\watchkeeper\tests\Support\FakeAgentAdapter;
 use watchkeeperhq\watchkeeper\tests\Support\FakePushState;
 
-const STATUS_DASHBOARD_URL = 'https://user:secret@Dashboard.Example.com:8443/ingest/site-path?token=query-secret#fragment';
+const STATUS_DASHBOARD_URL = 'https://Dashboard.Example.com:8443/ingest/site-path?token=query-secret#fragment';
+
+const STATUS_USERINFO_URL = 'https://watch-user:watch-password@Dashboard.Example.com:8443/ingest/site-path?token=query-secret#fragment';
 
 function configuredAgent(): FakeAgentAdapter
 {
@@ -106,6 +108,19 @@ it('never prints the private key or the dashboard URL path, query or fragment', 
 
     foreach ([(string) $agent->privateKey, STATUS_DASHBOARD_URL, 'user', 'secret', '/ingest', 'site-path', 'token', 'query-secret', 'fragment', '8443'] as $secret) {
         expect(str_contains($output, $secret))->toBeFalse();
+    }
+});
+
+it('says invalid for a dashboard URL with a user name and password without printing any part of it', function() {
+    $agent = configuredAgent();
+    $agent->dashboardUrl = STATUS_USERINFO_URL;
+
+    $output = implode("\n", (new StatusReport($agent, new FakePushState(1, 1)))->run()->lines);
+
+    expect($output)->toContain('Dashboard host: invalid (dashboardUrl)');
+
+    foreach ([STATUS_USERINFO_URL, 'watch-user', 'watch-password', 'example.com', '8443', '/ingest', 'site-path', 'token', 'query-secret', 'fragment'] as $part) {
+        expect(str_contains($output, $part))->toBeFalse();
     }
 });
 

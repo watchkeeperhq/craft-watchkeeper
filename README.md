@@ -46,9 +46,9 @@ Settings come only from `config/watchkeeper.php` and environment variables. The 
 
 | Key | Default | Meaning |
 |---|---|---|
-| `dashboardUrl` | none | The dashboard's base URL, such as `https://dashboard.example.com`. Must be `https`. Reports go to this URL with `/api/v1/reports` appended. The path may contain only letters, digits, `-`, `.`, `_`, `~`, `/` and `%XX` escapes, with no `.` or `..` segments. The host must not end with a dot and the port must not be 0. Give an international domain name in punycode. |
+| `dashboardUrl` | none | The dashboard's base URL, such as `https://dashboard.example.com`. Must be `https` and printable ASCII, so give an international domain name in punycode. A user name or password (anything with `@` before the host) is refused, so never put credentials in the URL. Reports go to this URL with `/api/v1/reports` appended. The host must be letters, digits and hyphens in dot-separated labels, with no trailing dot, underscore or IPv6 address. A port must be 1 to 65535 without leading zeros. The path may contain only letters, digits, `-`, `.`, `_`, `~`, `/` and `%XX` escapes, with no `.` or `..` segments. These are the canonical endpoint rules of the Watchkeeper protocol, and a URL that breaks them is reported as invalid. |
 | `privateKey` | `$WATCHKEEPER_PRIVATE_KEY` | The site's private signing key, base64url. Keep it in the environment, never in a file under version control. |
-| `pushInterval` | `3600` | Seconds between reports, from 60 to 86400. |
+| `pushInterval` | `3600` | Seconds between reports, from 900 (15 minutes, the cron cadence below) to 86400. The dashboard rejects reports with a shorter interval. |
 | `webTrigger` | `true` | Whether site traffic may trigger a report when cron has not. It takes effect from a later release; this release reads and checks it but never pushes from site traffic. |
 | `timeout` | `10` | Seconds to wait for the dashboard, and for Craft's own update check while a report is built, from 1 to 60. |
 
@@ -67,13 +67,13 @@ return [
 - `php craft watchkeeper/keygen` creates a key pair and prints the environment line, the public key and its fingerprint. It refuses to run when `WATCHKEEPER_PRIVATE_KEY` is already set, unless you add `--force`. It writes nothing.
 - `php craft watchkeeper/preview` prints the exact report a push would send. It sends nothing and needs no key or dashboard URL.
 - `php craft watchkeeper/push` sends a report now. It prints `Sent.` and exits 0 when the dashboard accepts the report, or prints one line giving the reason and exits 1. See [Pushing a report](#pushing-a-report).
-- `php craft watchkeeper/status` prints the transport, the dashboard host, the key fingerprint, the settings, and the times of the last attempt and last success. It never prints the key, the URL path or query, or any environment value. A missing or malformed setting is shown as `not configured` or `invalid` with its name.
+- `php craft watchkeeper/status` prints the transport, the dashboard host, the key fingerprint, the settings, and the times of the last attempt and last success. It never prints the key, the URL path or query, or any environment value. A missing or malformed setting is shown as `not configured` or `invalid` with its name, for example a `pushInterval` below the minimum of 900 seconds.
 
 Each command exits with a non-zero code when it fails.
 
 ## Pushing a report
 
-`watchkeeper/push` builds the same body that `preview` prints, signs it with the site key and sends one `POST` to `<dashboardUrl>/api/v1/reports` with the Guzzle client bundled with Craft. The signature covers the dashboard host in lowercase (with the port when the URL gives one other than 443) and that path. Any user name, password, query string or fragment in `dashboardUrl` is not sent. Each push uses a new request ID.
+`watchkeeper/push` builds the same body that `preview` prints, signs it with the site key and sends one `POST` to `<dashboardUrl>/api/v1/reports` with the Guzzle client bundled with Craft. The URL, the host and the path are derived by the protocol's canonical endpoint rules, so the request goes to exactly what is signed. The signature covers the dashboard host in lowercase (with the port when the URL gives one other than 443) and that path, with trailing slashes removed from the base path before `/api/v1/reports` is appended. A query string or fragment in `dashboardUrl` is not sent, and a URL with a user name or password is refused. Each push uses a new request ID.
 
 - Only a `202` response counts as success. Any other status, a redirect, a timeout, or a TLS or DNS failure is a failure. Redirects are never followed and the response body is never read.
 - The `timeout` setting limits both connecting and the whole request.

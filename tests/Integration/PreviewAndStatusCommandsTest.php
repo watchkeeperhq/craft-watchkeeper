@@ -14,7 +14,9 @@ use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
 use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
 use watchkeeperhq\watchkeeper\tests\Support\WriteTrackingCache;
 
-const COMMAND_DASHBOARD_URL = 'https://user:secret@dashboard.example.com:8443/ingest/site-path?token=query-secret#fragment';
+const COMMAND_DASHBOARD_URL = 'https://dashboard.example.com:8443/ingest/site-path?token=query-secret#fragment';
+
+const COMMAND_USERINFO_URL = 'https://watch-user:watch-password@dashboard.example.com:8443/ingest/site-path?token=query-secret#fragment';
 
 const COMMAND_UPDATE_DATA = [
     'cms' => [
@@ -226,6 +228,21 @@ it('says invalid for a malformed key and a non-https URL without echoing them', 
         ->and($output)->not->toContain('insecure.example.com')
         ->and($output)->not->toContain('ingest-path')
     ;
+});
+
+it('says invalid for a dashboard URL with a user name and password without printing any part of it', function() {
+    [$exitCode, $output] = withEnvironment(
+        ['WATCHKEEPER_DASHBOARD_URL' => COMMAND_USERINFO_URL],
+        fn (): array => withPluginSettings(['dashboardUrl' => '$WATCHKEEPER_DASHBOARD_URL'], fn (): array => runStatus()),
+    );
+
+    expect($exitCode)->toBe(0)
+        ->and($output)->toContain('Dashboard host: invalid (dashboardUrl)')
+    ;
+
+    foreach ([COMMAND_USERINFO_URL, 'watch-user', 'watch-password', 'example.com', '8443', '/ingest', 'site-path', 'token', 'query-secret', 'fragment'] as $part) {
+        expect(str_contains($output, $part))->toBeFalse();
+    }
 });
 
 it('never prints the private key, the URL path or query, or environment values in either command', function() {

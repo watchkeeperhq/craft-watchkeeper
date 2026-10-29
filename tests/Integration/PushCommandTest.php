@@ -98,7 +98,7 @@ function pushDashboardOrigin(): string
 
 function pushDashboardUrl(): string
 {
-    return 'https://user:secret@' . PUSH_DASHBOARD_HOST . ':' . pushStub()->port . '/base?token=query-secret#fragment';
+    return 'https://' . PUSH_DASHBOARD_HOST . ':' . pushStub()->port . '/base?token=query-secret#fragment';
 }
 
 function loopback(): LoopbackTransport
@@ -379,8 +379,8 @@ it('never shows the key, the URL path or query, the body or exception text in ou
     $body = pushStub()->requests()[0]['body'];
     pushStub()->respond(401, [], 'rejected-response-body');
     $visible .= runPush(loopback(), pushDashboardUrl())[1];
-    $visible .= runPush(null, 'https://user:secret@127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment', ['timeout' => 2])[1];
-    $visible .= runPush(null, 'http://user:secret@127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment')[1];
+    $visible .= runPush(null, 'https://127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment', ['timeout' => 2])[1];
+    $visible .= runPush(null, 'http://127.0.0.1:' . pushStub()->port . '/base?token=query-secret#fragment')[1];
     $logs = allLogText();
     $visible .= $logs;
 
@@ -410,6 +410,24 @@ it('never shows the key, the URL path or query, the body or exception text in ou
         expect($secret)->not->toBe('')
             ->and(str_contains($visible, $secret))->toBeFalse()
         ;
+    }
+});
+
+it('refuses a dashboard URL with a user name and password without showing any part of it in output or logs (CAP-2)', function() {
+    $url = 'https://watch-user:watch-password@' . PUSH_DASHBOARD_HOST . ':' . pushStub()->port . '/base?token=query-secret#fragment';
+
+    [$exitCode, $output] = runPush(loopback(), $url);
+    $visible = $output . allLogText();
+
+    expect($exitCode)->toBe(1)
+        ->and($output)->toBe('Not sent: dashboardUrl is invalid.' . PHP_EOL)
+        ->and(pushStub()->requests())->toBe([])
+        ->and(trackingCache()->writes)->toBe([])
+        ->and(pushLogLines())->toBe(['warning watchkeeper reason=bad_settings dashboardUrl=invalid'])
+    ;
+
+    foreach ([$url, 'watch-user', 'watch-password', PUSH_DASHBOARD_HOST, (string) pushStub()->port, 'base', 'token', 'query-secret', 'fragment'] as $part) {
+        expect(str_contains($visible, $part))->toBeFalse();
     }
 });
 

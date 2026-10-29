@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Contracts\RandomRequestIdGenerator;
+use watchkeeperhq\protocol\Envelope\RandomRequestIdGenerator;
 use watchkeeperhq\protocol\Contracts\RequestIdGenerator;
 use watchkeeperhq\protocol\Envelope\Headers;
 use watchkeeperhq\protocol\Envelope\RejectedRequest;
 use watchkeeperhq\protocol\Envelope\RejectionReason;
+use watchkeeperhq\protocol\Envelope\Transport;
 use watchkeeperhq\protocol\Keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\Preview;
 use watchkeeperhq\watchkeeper\services\PushClient;
@@ -23,7 +24,9 @@ use watchkeeperhq\watchkeeper\tests\Support\RecordingLog;
 use watchkeeperhq\watchkeeper\tests\Support\RecordingTransport;
 use watchkeeperhq\watchkeeper\tests\Support\SequenceRequestIds;
 
-const PUSH_DASHBOARD_URL = 'https://user:secret@Dashboard.Example.com:8443/base?token=query-secret#fragment';
+const PUSH_DASHBOARD_URL = 'https://Dashboard.Example.com:8443/base?token=query-secret#fragment';
+
+const PUSH_USERINFO_URL = 'https://watch-user:watch-password@Dashboard.Example.com:8443/base?token=query-secret#fragment';
 
 const PUSH_ENDPOINT = 'https://dashboard.example.com:8443/base/api/v1/reports';
 
@@ -140,15 +143,10 @@ it('signs the canonical host and path the dashboard will see', function(string $
     expect($request['url'])->toBe($url)
         ->and($push->dashboard()->verify($host, $path, $request['headers'], $request['body'])->keyId->value)->toBe($push->keyPair->keyId()->value)
     ;
-})->with([
-    'host only' => ['https://Dashboard.Example.com', 'https://dashboard.example.com/api/v1/reports', 'dashboard.example.com', '/api/v1/reports'],
-    'trailing slash' => ['https://dashboard.example.com/', 'https://dashboard.example.com/api/v1/reports', 'dashboard.example.com', '/api/v1/reports'],
-    'base path with trailing slash' => ['https://dashboard.example.com/watch/', 'https://dashboard.example.com/watch/api/v1/reports', 'dashboard.example.com', '/watch/api/v1/reports'],
-    'default port dropped' => ['https://dashboard.example.com:443', 'https://dashboard.example.com/api/v1/reports', 'dashboard.example.com', '/api/v1/reports'],
-    'other port kept' => ['https://dashboard.example.com:4430/x', 'https://dashboard.example.com:4430/x/api/v1/reports', 'dashboard.example.com:4430', '/x/api/v1/reports'],
-    'escapes kept as given' => ['https://dashboard.example.com/caf%C3%A9', 'https://dashboard.example.com/caf%C3%A9/api/v1/reports', 'dashboard.example.com', '/caf%C3%A9/api/v1/reports'],
-    'userinfo, query and fragment' => [PUSH_DASHBOARD_URL, PUSH_ENDPOINT, 'dashboard.example.com:8443', '/base/api/v1/reports'],
-]);
+})->with(fn (): array => array_combine(
+    array_column(endpointVectors()['valid'], 'name'),
+    array_map(fn (array $vector): array => [$vector['baseUrl'], $vector['url'], $vector['host'], $vector['path']], endpointVectors()['valid']),
+));
 
 it('signs a request the dashboard rejects for any other host or path', function(string $host, string $path) {
     $push = new PushHarness();
@@ -279,7 +277,7 @@ it('sends a body of exactly 256 KB and refuses a larger one without recording an
         ->and($overCap->transport->requests)->toBe([])
         ->and($overCap->pushState->attempts)->toBe([])
         ->and($overCap->log->warnings)->toBe([$overCap->failureWarning('body_too_large')])
-        ->and(PushClient::MAX_BODY_BYTES)->toBe(256 * 1024)
+        ->and(Transport::MAX_BODY_BYTES)->toBe(256 * 1024)
     ;
 });
 
@@ -425,3 +423,22 @@ it('never shows the key, the URL path or query, the body or exception text (CAP-
         $push->pushState->throwing = ['recordAttempt'];
     }],
 ]);
+
+it('refuses a dashboard URL with a user name and password without showing any part of it (CAP-2)', function() {
+    $push = new PushHarness();
+    $push->agent->dashboardUrl = PUSH_USERINFO_URL;
+
+    $result = $push->push();
+    $visible = $push->everythingVisible($result);
+
+    expect($result->outcome)->toBe(PushOutcome::BadSettings)
+        ->and($result->line())->toBe('Not sent: dashboardUrl is invalid.')
+        ->and($push->log->warnings)->toBe([['bad_settings', ['dashboardUrl' => 'invalid']]])
+        ->and($push->transport->requests)->toBe([])
+        ->and($push->pushState->attempts)->toBe([])
+    ;
+
+    foreach ([PUSH_USERINFO_URL, 'watch-user', 'watch-password', 'example.com', '8443', 'base', 'token', 'query-secret', 'fragment'] as $part) {
+        expect(str_contains($visible, $part))->toBeFalse();
+    }
+});

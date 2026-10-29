@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
-use SensitiveParameter;
 use Throwable;
 use watchkeeperhq\protocol\Contracts\Clock;
 use watchkeeperhq\protocol\Contracts\RequestIdGenerator;
+use watchkeeperhq\protocol\Envelope\Endpoint;
 use watchkeeperhq\protocol\Envelope\Signer;
+use watchkeeperhq\protocol\Envelope\Transport;
 use watchkeeperhq\protocol\Keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\AgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
@@ -17,18 +18,6 @@ use watchkeeperhq\watchkeeper\adapters\PushStateWriter;
 
 class PushClient
 {
-    public const METHOD = 'POST';
-
-    public const ENDPOINT_PATH = '/api/v1/reports';
-
-    public const MAX_BODY_BYTES = 262144;
-
-    public const ACCEPTED = 202;
-
-    public const CONTENT_TYPE = 'application/json';
-
-    private const DEFAULT_PORT = 443;
-
     public function __construct(
         private readonly AgentAdapter $agent,
         private readonly ReportEncoder $encoder,
@@ -70,12 +59,12 @@ class PushClient
             return $this->fail(new PushResult(PushOutcome::ReportFailed), $keyId);
         }
 
-        if (strlen($body) > self::MAX_BODY_BYTES) {
+        if (strlen($body) > Transport::MAX_BODY_BYTES) {
             return $this->fail(new PushResult(PushOutcome::BodyTooLarge), $keyId);
         }
 
-        [$host, $path] = $this->endpoint($dashboardUrl);
-        $headers = (new Signer($keyPair, $this->clock, $this->requestIds))->sign(self::METHOD, $host, $path, $body);
+        $endpoint = Endpoint::fromBaseUrl($dashboardUrl);
+        $headers = (new Signer($keyPair, $this->clock, $this->requestIds))->sign(Transport::METHOD, $endpoint->host, $endpoint->path, $body);
 
         try {
             $this->pushState->recordAttempt($this->clock->now());
@@ -84,12 +73,12 @@ class PushClient
         }
 
         try {
-            $status = $this->transport->post("https://{$host}{$path}", [...$headers, 'Content-Type' => self::CONTENT_TYPE], $body, $timeout);
+            $status = $this->transport->post($endpoint->url(), [...$headers, 'Content-Type' => Transport::CONTENT_TYPE], $body, $timeout);
         } catch (Throwable) {
             return $this->fail(new PushResult(PushOutcome::TransportFailed), $keyId);
         }
 
-        if ($status !== self::ACCEPTED) {
+        if ($status !== Transport::ACCEPTED_STATUS) {
             $outcome = $status >= 300 && $status < 400 ? PushOutcome::Redirected : PushOutcome::Rejected;
 
             return $this->fail(new PushResult($outcome, $status), [...$keyId, 'status' => $status]);
@@ -102,20 +91,6 @@ class PushClient
         }
 
         return new PushResult(PushOutcome::Sent, $status);
-    }
-
-    /**
-     * @return array{string, string}
-     */
-    private function endpoint(#[SensitiveParameter] string $dashboardUrl): array
-    {
-        // Guzzle sends `Host` without the default port, so 443 is dropped; userinfo, query and fragment are not part of the endpoint.
-        $parts = parse_url($dashboardUrl) ?: [];
-        $host = strtolower($parts['host'] ?? '');
-        $port = isset($parts['port']) && $parts['port'] !== self::DEFAULT_PORT ? ":{$parts['port']}" : '';
-        $basePath = rtrim($parts['path'] ?? '', '/');
-
-        return ["{$host}{$port}", $basePath . self::ENDPOINT_PATH];
     }
 
     /**

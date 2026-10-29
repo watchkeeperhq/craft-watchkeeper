@@ -11,7 +11,9 @@ use watchkeeperhq\protocol\Schema\CraftInfo;
 use watchkeeperhq\protocol\Schema\Edition;
 use watchkeeperhq\protocol\Schema\HealthInfo;
 use watchkeeperhq\protocol\Schema\LicenceStatus;
+use watchkeeperhq\protocol\Schema\Limits;
 use watchkeeperhq\protocol\Schema\PackageType;
+use watchkeeperhq\protocol\Schema\Patterns;
 use watchkeeperhq\protocol\Schema\PhpInfo;
 use watchkeeperhq\protocol\Schema\PluginInfo;
 use watchkeeperhq\protocol\Schema\ReportValidator;
@@ -48,7 +50,7 @@ class ReportBuilder
     public function build(int $pushInterval, string $agentVersion, int $updateCheckTimeout): array
     {
         $now = $this->clock->now();
-        $craftVersion = ProtocolValues::matching($this->probe('craft.version', $this->craft->version(...)), ProtocolValues::VERSION);
+        $craftVersion = ProtocolValues::matching($this->probe('craft.version', $this->craft->version(...)), Patterns::VERSION);
         $plugins = $this->plugins();
 
         $report = (new ValidatedReport(
@@ -83,9 +85,9 @@ class ReportBuilder
     private function phpInfo(): PhpInfo
     {
         return new PhpInfo(
-            version: ProtocolValues::matching($this->probe('php.version', $this->php->version(...)), ProtocolValues::VERSION),
+            version: ProtocolValues::matching($this->probe('php.version', $this->php->version(...)), Patterns::VERSION),
             opcacheEnabled: $this->probe('php.opcacheEnabled', $this->php->opcacheEnabled(...)),
-            memoryLimit: ProtocolValues::matching($this->probe('php.memoryLimit', $this->php->memoryLimit(...)), ProtocolValues::MEMORY_LIMIT),
+            memoryLimit: ProtocolValues::matching($this->probe('php.memoryLimit', $this->php->memoryLimit(...)), Patterns::MEMORY_LIMIT),
             maxExecutionTime: ProtocolValues::count($this->probe('php.maxExecutionTime', $this->php->maxExecutionTime(...))),
         );
     }
@@ -131,7 +133,7 @@ class ReportBuilder
         );
         $packages = array_values(array_filter(
             $allPackages,
-            fn (UpdatePackage $package): bool => ProtocolValues::matching($package->handle, ProtocolValues::HANDLE) !== null,
+            fn (UpdatePackage $package): bool => ProtocolValues::matching($package->handle, Patterns::HANDLE) !== null,
         ));
 
         return new UpdatesInfo(
@@ -139,7 +141,7 @@ class ReportBuilder
             total: count($available),
             criticalAvailable: $this->anyCritical($allPackages),
             migrationsPending: $migrationsPending,
-            packages: array_slice($packages, 0, ProtocolValues::MAX_LIST_COUNT),
+            packages: array_slice($packages, 0, Limits::MAX_LIST_COUNT),
         );
     }
 
@@ -150,14 +152,14 @@ class ReportBuilder
         return new UpdatePackage(
             type: $update->type,
             handle: $update->handle,
-            packageName: ProtocolValues::matching($update->packageName, ProtocolValues::PACKAGE_NAME),
+            packageName: ProtocolValues::matching($update->packageName, Patterns::PACKAGE_NAME),
             currentVersion: $currentVersion,
-            latestVersion: ProtocolValues::matching($update->releaseVersions[0] ?? null, ProtocolValues::VERSION),
+            latestVersion: ProtocolValues::matching($update->releaseVersions[0] ?? null, Patterns::VERSION),
             releasesBehind: ProtocolValues::count(count($update->releaseVersions)),
             critical: $this->critical($update),
             breaking: $status === null ? null : $status === UpdateStatus::Breakpoint,
             abandoned: $update->abandoned,
-            replacement: ProtocolValues::matching($update->replacementName, ProtocolValues::REPLACEMENT),
+            replacement: ProtocolValues::matching($update->replacementName, Patterns::REPLACEMENT),
             status: $status,
         );
     }
@@ -192,18 +194,18 @@ class ReportBuilder
     {
         $installed = array_values(array_filter(
             $this->probe('plugins', $this->plugins->installedPlugins(...)) ?? [],
-            fn (InstalledPlugin $plugin): bool => ProtocolValues::matching($plugin->handle, ProtocolValues::HANDLE) !== null,
+            fn (InstalledPlugin $plugin): bool => ProtocolValues::matching($plugin->handle, Patterns::HANDLE) !== null,
         ));
 
         return array_map(
             fn (InstalledPlugin $plugin): PluginInfo => new PluginInfo(
                 handle: $plugin->handle,
-                packageName: ProtocolValues::matching($plugin->packageName, ProtocolValues::PACKAGE_NAME),
-                version: ProtocolValues::matching($plugin->version, ProtocolValues::VERSION),
+                packageName: ProtocolValues::matching($plugin->packageName, Patterns::PACKAGE_NAME),
+                version: ProtocolValues::matching($plugin->version, Patterns::VERSION),
                 enabled: $plugin->enabled,
                 licenceStatus: $plugin->licenseKeyStatus === null ? null : LicenceStatus::tryFrom($plugin->licenseKeyStatus),
             ),
-            array_slice($installed, 0, ProtocolValues::MAX_LIST_COUNT),
+            array_slice($installed, 0, Limits::MAX_LIST_COUNT),
         );
     }
 

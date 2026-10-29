@@ -6,7 +6,10 @@ namespace watchkeeperhq\watchkeeper\services;
 
 use InvalidArgumentException;
 use SensitiveParameter;
+use watchkeeperhq\protocol\Envelope\Endpoint;
+use watchkeeperhq\protocol\Envelope\InvalidEndpoint;
 use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\Schema\Limits;
 use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;
 
 class AgentSettings
@@ -18,8 +21,6 @@ class AgentSettings
     public const DEFAULT_TIMEOUT = 10;
 
     public const MAX_TIMEOUT = 60;
-
-    private const CANONICAL_PATH = '#^(?:/(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})*)*$#D';
 
     private function __construct(
         public readonly string|SettingProblem $dashboardUrl,
@@ -35,7 +36,7 @@ class AgentSettings
         return new self(
             dashboardUrl: self::dashboardUrl($configured->dashboardUrl),
             keyPair: self::keyPair($configured->privateKey),
-            pushInterval: self::integer($configured->pushInterval, self::DEFAULT_PUSH_INTERVAL, ProtocolValues::MIN_PUSH_INTERVAL, ProtocolValues::MAX_PUSH_INTERVAL),
+            pushInterval: self::integer($configured->pushInterval, self::DEFAULT_PUSH_INTERVAL, Limits::MIN_PUSH_INTERVAL, Limits::MAX_PUSH_INTERVAL),
             webTrigger: self::boolean($configured->webTrigger, self::DEFAULT_WEB_TRIGGER),
             timeout: self::integer($configured->timeout, self::DEFAULT_TIMEOUT, 1, self::MAX_TIMEOUT),
         );
@@ -70,41 +71,17 @@ class AgentSettings
             return SettingProblem::Missing;
         }
 
-        if (! is_string($value) || filter_var($value, FILTER_VALIDATE_URL) === false) {
+        if (! is_string($value)) {
             return SettingProblem::Invalid;
         }
 
-        $parts = parse_url($value) ?: [];
-
-        if (strtolower($parts['scheme'] ?? '') !== 'https' || ! self::isCanonicalHost($parts) || ! self::isCanonicalPath($parts['path'] ?? '')) {
+        try {
+            Endpoint::fromBaseUrl($value);
+        } catch (InvalidEndpoint) {
             return SettingProblem::Invalid;
         }
 
         return $value;
-    }
-
-    /**
-     * @param array{host?: string, port?: int} $parts
-     */
-    private static function isCanonicalHost(array $parts): bool
-    {
-        return ! str_ends_with($parts['host'] ?? '', '.') && ($parts['port'] ?? null) !== 0;
-    }
-
-    // The signed path must be the bytes the dashboard sees, so nothing a client or server might re-encode or resolve is allowed.
-    private static function isCanonicalPath(string $path): bool
-    {
-        if (preg_match(self::CANONICAL_PATH, $path) !== 1) {
-            return false;
-        }
-
-        foreach (explode('/', $path) as $segment) {
-            if (in_array(rawurldecode($segment), ['.', '..'], true)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static function keyPair(#[SensitiveParameter] bool|float|int|string|null $value): KeyPair|SettingProblem

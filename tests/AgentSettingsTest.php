@@ -75,7 +75,7 @@ it('accepts the web trigger as a boolean word or digit', function(bool|int|strin
 
 it('accepts the push interval limits of the protocol', function(int $interval) {
     expect(AgentSettings::from(configuredSettings(pushInterval: $interval))->pushInterval)->toBe($interval);
-})->with([[60], [86400]]);
+})->with([[900], [86400]]);
 
 it('names a malformed setting as invalid', function(string $name, ConfiguredSettings $configured) {
     expect(AgentSettings::from($configured)->problems())->toHaveKey($name, SettingProblem::Invalid);
@@ -99,7 +99,7 @@ it('names a malformed setting as invalid', function(string $name, ConfiguredSett
     'private key that is a public key' => ['privateKey', configuredSettings(privateKey: KeyPair::generate()->publicKeyBase64Url())],
     'private key from a boolean env value' => ['privateKey', configuredSettings(privateKey: false)],
     'private key as a number' => ['privateKey', configuredSettings(privateKey: 12345)],
-    'push interval below the protocol minimum' => ['pushInterval', configuredSettings(pushInterval: 59)],
+    'push interval below the protocol minimum' => ['pushInterval', configuredSettings(pushInterval: 899)],
     'push interval above the protocol maximum' => ['pushInterval', configuredSettings(pushInterval: 86401)],
     'push interval that is not a number' => ['pushInterval', configuredSettings(pushInterval: 'hourly')],
     'push interval that is negative' => ['pushInterval', configuredSettings(pushInterval: '-3600')],
@@ -119,33 +119,11 @@ it('rejects a private key whose public half was altered', function() {
     expect(AgentSettings::from(configuredSettings(privateKey: $encoded))->keyPair)->toBe(SettingProblem::Invalid);
 });
 
-it('rejects a dashboard URL whose host, port or base path would not sign canonically', function(string $url) {
+// The empty base URL is the one refused vector the agent reports as not configured, covered above.
+it('rejects every dashboard URL the protocol refuses as an endpoint', function(string $url) {
     expect(AgentSettings::from(configuredSettings(dashboardUrl: $url))->dashboardUrl)->toBe(SettingProblem::Invalid);
-})->with([
-    'trailing-dot host' => ['https://dashboard.example.com./'],
-    'port zero' => ['https://dashboard.example.com:0/'],
-    'dot segment' => ['https://dashboard.example.com/base/./watch'],
-    'dot-dot segment' => ['https://dashboard.example.com/base/../watch'],
-    'trailing dot segment' => ['https://dashboard.example.com/base/..'],
-    'encoded dot segment' => ['https://dashboard.example.com/base/%2e%2E/watch'],
-    'encoded single dot segment' => ['https://dashboard.example.com/%2E/watch'],
-    'reserved character' => ['https://dashboard.example.com/base;v=1'],
-    'sub-delimiter' => ['https://dashboard.example.com/a,b'],
-    'colon in path' => ['https://dashboard.example.com/a:b'],
-    'broken escape' => ['https://dashboard.example.com/a%2'],
-    'non-hex escape' => ['https://dashboard.example.com/a%zz'],
-    'raw non-ascii' => ["https://dashboard.example.com/caf\u{e9}"],
-]);
+})->with(fn (): array => array_filter(array_column(endpointVectors()['invalid'], 'baseUrl', 'name'), fn (string $url): bool => $url !== ''));
 
-it('accepts a dashboard URL with unreserved characters, escapes and dots inside segments', function(string $url) {
+it('accepts every dashboard URL the protocol accepts as an endpoint, as given', function(string $url) {
     expect(AgentSettings::from(configuredSettings(dashboardUrl: $url))->dashboardUrl)->toBe($url);
-})->with([
-    'no path' => ['https://dashboard.example.com'],
-    'root' => ['https://dashboard.example.com/'],
-    'unreserved characters' => ['https://dashboard.example.com/a-b_c.d~e/F9'],
-    'escapes' => ['https://dashboard.example.com/caf%C3%A9/a%20b'],
-    'dots inside a segment' => ['https://dashboard.example.com/.well/v1.2/...'],
-    'explicit port' => ['https://dashboard.example.com:8443/base'],
-    'empty segments' => ['https://dashboard.example.com//base//'],
-    'query and fragment' => ['https://dashboard.example.com/base?token=a;b#frag'],
-]);
+})->with(fn (): array => array_column(endpointVectors()['valid'], 'baseUrl', 'name'));
