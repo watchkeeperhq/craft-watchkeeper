@@ -19,7 +19,6 @@ All notable changes are recorded here. The format follows Keep a Changelog and t
 - `status` shows whether warnings reach Craft's log.
 - Tests that keep the plugin read-only: a token-based check of the source for shell, eval, filesystem, database, project config and URL-rule calls, web controllers and dependencies off the allowlist, and a runtime check of every command, the queued job and the web trigger against recorded HTTP, SQL, cache and file activity.
 - An operator's guide in `README.md`: requirements, install from the private repositories, verification, the clock requirement, troubleshooting by reason code and uninstall.
-- Decision records in `docs/decisions/`.
 - `composer.json` authors, homepage, support links and the plugin's developer URL.
 
 ### Changed
