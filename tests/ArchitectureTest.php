@@ -46,6 +46,17 @@ const ENTRY_POINT_ALLOWANCES = [
 ];
 
 /**
+ * @return list<PhpToken>
+ */
+function significantTokens(string $code): array
+{
+    return array_values(array_filter(
+        PhpToken::tokenize($code),
+        fn (PhpToken $token): bool => ! $token->isIgnorable(),
+    ));
+}
+
+/**
  * @return list<string>
  */
 function sourceFiles(): array
@@ -74,10 +85,7 @@ function relativeSourcePath(string $path): string
  */
 function forbiddenReferences(string $code): array
 {
-    $tokens = array_values(array_filter(
-        PhpToken::tokenize($code),
-        fn (PhpToken $token): bool => ! $token->isIgnorable(),
-    ));
+    $tokens = significantTokens($code);
     $references = [];
 
     foreach ($tokens as $index => $token) {
@@ -224,4 +232,532 @@ it('finds the builder and the adapters among the scanned files', function() {
     expect(array_map(relativeSourcePath(...), sourceFiles()))
         ->toContain('services/ReportBuilder.php', 'adapters/RuntimeCraftAdapter.php')
     ;
+});
+
+const FORBIDDEN_FUNCTIONS = [
+    'exec', 'shell_exec', 'system', 'passthru', 'proc_open', 'popen', 'create_function', 'unserialize', 'dl',
+    'file_put_contents', 'fwrite', 'fputs', 'fputcsv', 'ftruncate', 'unlink', 'rename', 'mkdir', 'rmdir', 'touch', 'copy',
+    'chmod', 'chown', 'chgrp', 'lchown', 'lchgrp', 'symlink', 'link', 'tempnam', 'tmpfile', 'move_uploaded_file', 'error_log',
+    'mail', 'fsockopen', 'pfsockopen', 'stream_socket_client', 'stream_socket_server',
+];
+
+const FORBIDDEN_FUNCTION_PREFIXES = ['pcntl_', 'curl_', 'socket_', 'ftp_'];
+
+const FORBIDDEN_CLASSES = ['filehelper', 'basefilehelper', 'splfileobject', 'spltempfileobject', 'ziparchive', 'phar', 'phardata'];
+
+const READ_ONLY_FOPEN_MODES = ["'r'", "'rb'", '"r"', '"rb"'];
+
+const WRITE_METHOD_PREFIXES = ['save', 'delete', 'set', 'remove', 'insert', 'upsert', 'batchinsert', 'truncate', 'drop', 'execute', 'flush'];
+
+const WRITE_METHODS = [
+    'createcommand', 'createtable', 'update', 'updateall', 'updateallcounters', 'updateattributes', 'updatecounters',
+    'processconfigchanges', 'applyexternalchanges', 'applyconfigchanges', 'regenerateexternalconfig', 'rebuild',
+    'installplugin', 'uninstallplugin', 'enableplugin', 'disableplugin', 'switchedition',
+    'writetofile', 'writefile', 'writefilefromstream', 'renamefile', 'copyfile', 'createdirectory', 'deletedirectory', 'deletefile',
+];
+
+// The agent's own settings reader starts with "set" but writes nothing.
+const NOT_WRITE_METHODS = ['settings'];
+
+const URL_RULE_NAMES = [
+    'urlmanager', 'geturlmanager', 'urlrule', 'registerurlrulesevent', 'event_register_cp_url_rules', 'event_register_site_url_rules',
+    'registerurlrules', 'addrules', 'cpurlrules', 'siteurlrules', 'urlrules', 'hascpsection', 'hascpsettings', 'controllermap',
+    'controllernamespace',
+];
+
+const DEPENDENCY_ALLOWLIST = ['php', 'ext-sodium', 'craftcms/cms', 'watchkeeperhq/watchkeeper-protocol'];
+
+/*
+ * AD-4's side effects: the push state and gate adapters write the agent's own cache entries.
+ * Plugin.php fills the in-memory settings model from config/watchkeeper.php; nothing is saved.
+ */
+const READ_ONLY_ALLOWANCES = [
+    'adapters/CachePushGateStore.php' => ['->set', '->delete'],
+    'adapters/CachePushStateWriter.php' => ['->set'],
+    'Plugin.php' => ['->setAttributes'],
+];
+
+/**
+ * @return list<string>
+ */
+function readOnlyViolations(string $code): array
+{
+    $tokens = significantTokens($code);
+    $violations = [];
+    $insideBackticks = false;
+
+    foreach ($tokens as $index => $token) {
+        if ($token->text === '`') {
+            $insideBackticks = ! $insideBackticks;
+
+            if ($insideBackticks) {
+                $violations[] = 'backticks';
+            }
+
+            continue;
+        }
+
+        $violation = readOnlyViolation($tokens, $index);
+
+        if ($violation !== null) {
+            $violations[] = $violation;
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * @param list<PhpToken> $tokens
+ */
+function readOnlyViolation(array $tokens, int $index): ?string
+{
+    $token = $tokens[$index];
+    $previous = $tokens[$index - 1] ?? null;
+    $next = $tokens[$index + 1] ?? null;
+
+    if ($token->is(T_EVAL)) {
+        return 'eval';
+    }
+
+    if ($token->is([T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE])) {
+        return includesLiteralPath($tokens, $index) ? null : strtolower($token->text) . ' of a non-literal path';
+    }
+
+    $name = identifierName($token);
+
+    if ($name === null) {
+        return null;
+    }
+
+    if (in_array(strtolower(lastSegment($name)), URL_RULE_NAMES, true)) {
+        return 'url rule: ' . lastSegment($name);
+    }
+
+    if ($token->is(T_STRING) && ($previous?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON]) ?? false)) {
+        return writeMethodCall($tokens, $index);
+    }
+
+    if ($token->is([T_CONSTANT_ENCAPSED_STRING]) && isWriteMethod($name)) {
+        return "'{$name}'";
+    }
+
+    if ($token->is(T_STRING) && $next?->text === ':') {
+        return null;
+    }
+
+    return forbiddenFunctionOrClass($tokens, $index, $name);
+}
+
+function identifierName(PhpToken $token): ?string
+{
+    if ($token->is(T_CONSTANT_ENCAPSED_STRING)) {
+        return str_replace('\\\\', '\\', substr($token->text, 1, -1));
+    }
+
+    if ($token->is(T_VARIABLE)) {
+        return substr($token->text, 1);
+    }
+
+    return $token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED]) ? $token->text : null;
+}
+
+function lastSegment(string $name): string
+{
+    $segments = explode('\\', $name);
+
+    return end($segments);
+}
+
+/**
+ * @param list<PhpToken> $tokens
+ */
+function writeMethodCall(array $tokens, int $index): ?string
+{
+    $operator = $tokens[$index - 1];
+    $receiver = $tokens[$index - 2] ?? null;
+    $isOwnStaticMethod = $operator->is(T_DOUBLE_COLON) && in_array(strtolower((string) $receiver?->text), ['self', 'static'], true);
+
+    if ($isOwnStaticMethod || ($tokens[$index + 1] ?? null)?->text !== '(' || ! isWriteMethod($tokens[$index]->text)) {
+        return null;
+    }
+
+    return ($operator->is(T_DOUBLE_COLON) ? '::' : '->') . $tokens[$index]->text;
+}
+
+function isWriteMethod(string $name): bool
+{
+    $method = strtolower($name);
+
+    if (preg_match('/^[a-z_][a-z0-9_]*$/', $method) !== 1 || in_array($method, NOT_WRITE_METHODS, true)) {
+        return false;
+    }
+
+    if (in_array($method, WRITE_METHODS, true)) {
+        return true;
+    }
+
+    foreach (WRITE_METHOD_PREFIXES as $prefix) {
+        if (str_starts_with($method, $prefix)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @param list<PhpToken> $tokens
+ */
+function forbiddenFunctionOrClass(array $tokens, int $index, string $name): ?string
+{
+    $token = $tokens[$index];
+    $previous = $tokens[$index - 1] ?? null;
+
+    if ($token->is(T_STRING) && ($previous?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_CONST]) ?? false)) {
+        return null;
+    }
+
+    $function = strtolower(ltrim($name, '\\'));
+
+    if (in_array(strtolower(lastSegment($name)), FORBIDDEN_CLASSES, true)) {
+        return lastSegment($name);
+    }
+
+    if (in_array($function, FORBIDDEN_FUNCTIONS, true)) {
+        return $function;
+    }
+
+    foreach (FORBIDDEN_FUNCTION_PREFIXES as $prefix) {
+        if (str_starts_with($function, $prefix)) {
+            return $function;
+        }
+    }
+
+    if ($token->is(T_CONSTANT_ENCAPSED_STRING)) {
+        return in_array($function, ['assert', 'fopen'], true) ? $function : null;
+    }
+
+    if ($function === 'assert') {
+        return isStringArgument(callArgument($tokens, $index, 0)) ? 'assert with a string' : null;
+    }
+
+    if ($function === 'fopen') {
+        $mode = callArgument($tokens, $index, 1);
+
+        return count($mode) === 1 && in_array($mode[0]->text, READ_ONLY_FOPEN_MODES, true) ? null : 'fopen with a write or unknown mode';
+    }
+
+    return null;
+}
+
+/**
+ * The tokens of one argument of the call that starts at $index, or all remaining tokens when the call is not a plain call.
+ *
+ * @param list<PhpToken> $tokens
+ * @return list<PhpToken>
+ */
+function callArgument(array $tokens, int $index, int $position): array
+{
+    if (($tokens[$index + 1] ?? null)?->text !== '(') {
+        return [];
+    }
+
+    $depth = 0;
+    $argument = 0;
+    $collected = [];
+
+    for ($cursor = $index + 1; $cursor < count($tokens); $cursor++) {
+        $text = $tokens[$cursor]->text;
+
+        if (in_array($text, ['(', '[', '{'], true) || $tokens[$cursor]->is([T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES])) {
+            $depth++;
+
+            if ($depth === 1) {
+                continue;
+            }
+        }
+
+        if (in_array($text, [')', ']', '}'], true)) {
+            $depth--;
+
+            if ($depth === 0) {
+                break;
+            }
+        }
+
+        if ($depth === 1 && $text === ',') {
+            $argument++;
+
+            continue;
+        }
+
+        if ($argument === $position) {
+            $collected[] = $tokens[$cursor];
+        }
+    }
+
+    return $collected;
+}
+
+/**
+ * @param list<PhpToken> $argument
+ */
+function isStringArgument(array $argument): bool
+{
+    return $argument !== [] && ($argument[0]->is([T_CONSTANT_ENCAPSED_STRING, T_START_HEREDOC]) || $argument[0]->text === '"');
+}
+
+/**
+ * @param list<PhpToken> $tokens
+ */
+function includesLiteralPath(array $tokens, int $index): bool
+{
+    $path = array_map(
+        fn (PhpToken $token): string => $token->is(T_CONSTANT_ENCAPSED_STRING) ? 'literal' : $token->text,
+        array_slice($tokens, $index + 1, 4),
+    );
+
+    return array_slice($path, 0, 2) === ['literal', ';']
+        || array_slice($path, 0, 3) === ['(', 'literal', ')']
+        || $path === ['__DIR__', '.', 'literal', ';'];
+}
+
+/**
+ * @return list<string>
+ */
+function webControllerViolations(string $relativePath, string $code): array
+{
+    if (str_starts_with($relativePath, 'controllers/')) {
+        return ["{$relativePath} is in Craft's web controller namespace"];
+    }
+
+    if (str_starts_with($relativePath, 'console/controllers/')) {
+        return [];
+    }
+
+    $tokens = significantTokens($code);
+    $violations = [];
+
+    foreach ($tokens as $index => $token) {
+        $declaresClass = $token->is(T_CLASS) && ! ($tokens[$index - 1] ?? null)?->is(T_DOUBLE_COLON);
+        $named = $tokens[$index + 1] ?? null;
+
+        if (($declaresClass || $token->is(T_EXTENDS)) && $named !== null && preg_match('/controller$/i', $named->text) === 1) {
+            $violations[] = "{$named->text} outside console/controllers";
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * @param array<string, string> $require
+ * @return list<string>
+ */
+function dependencyViolations(array $require): array
+{
+    return array_values(array_diff(array_keys($require), DEPENDENCY_ALLOWLIST));
+}
+
+/**
+ * @param array<string, string> $require
+ * @return list<string>
+ */
+function protocolDependencyViolations(array $require): array
+{
+    return array_values(array_filter(
+        array_keys($require),
+        fn (string $package): bool => $package !== 'php' && ! str_starts_with($package, 'ext-'),
+    ));
+}
+
+/**
+ * @return array<string, string>
+ */
+function requiredPackages(string $composerJson): array
+{
+    $manifest = json_decode((string) file_get_contents($composerJson), true, 512, JSON_THROW_ON_ERROR);
+
+    /** @var array<string, string> */
+    return is_array($manifest) && is_array($manifest['require'] ?? null) ? $manifest['require'] : [];
+}
+
+it('keeps the agent read-only: no shell, eval, writes, Craft saves or URL rules anywhere in the source (CAP-11, AD-5)', function() {
+    $violations = [];
+
+    foreach (sourceFiles() as $path) {
+        $relative = relativeSourcePath($path);
+        $code = (string) file_get_contents($path);
+        $unexpected = array_values(array_diff(readOnlyViolations($code), READ_ONLY_ALLOWANCES[$relative] ?? []));
+        $unexpected = [...$unexpected, ...webControllerViolations($relative, $code)];
+
+        if ($unexpected !== []) {
+            $violations[$relative] = $unexpected;
+        }
+    }
+
+    expect($violations)->toBe([]);
+});
+
+it('uses every read-only allowance, so none outlives the call it excuses', function() {
+    foreach (READ_ONLY_ALLOWANCES as $relative => $allowed) {
+        $found = readOnlyViolations((string) file_get_contents(__DIR__ . "/../src/{$relative}"));
+
+        expect(array_values(array_diff($allowed, $found)))->toBe([]);
+    }
+});
+
+it('detects every forbidden function, however it is written (CAP-11)', function(string $code, array $expected) {
+    expect(readOnlyViolations("<?php {$code}"))->toBe($expected);
+})->with([
+    'exec' => ['exec($command);', ['exec']],
+    'shell_exec' => ['shell_exec($command);', ['shell_exec']],
+    'system' => ['system($command);', ['system']],
+    'passthru' => ['passthru($command);', ['passthru']],
+    'proc_open' => ['proc_open($command, [], $pipes);', ['proc_open']],
+    'popen' => ["popen(\$command, 'r');", ['popen']],
+    'pcntl_exec' => ['pcntl_exec($path);', ['pcntl_exec']],
+    'eval' => ['eval($code);', ['eval']],
+    'create_function' => ["create_function('', \$code);", ['create_function']],
+    'unserialize' => ['unserialize($body);', ['unserialize']],
+    'assert with a single-quoted string' => ["assert('1 === 1');", ['assert with a string']],
+    'assert with a double-quoted string' => ['assert("$code");', ['assert with a string']],
+    'assert with a heredoc' => ["assert(<<<CODE\n1\nCODE);", ['assert with a string']],
+    'backticks' => ['$out = `ls`;', ['backticks']],
+    'backticks with interpolation' => ['$out = `ls $dir`;', ['backticks']],
+    'include of a variable' => ['include $path;', ['include of a non-literal path']],
+    'require_once of a concatenation' => ["require_once \$dir . '/a.php';", ['require_once of a non-literal path']],
+    'require of __DIR__ and a variable' => ['require __DIR__ . $file;', ['require of a non-literal path']],
+    'fully qualified' => ['\exec($command);', ['exec']],
+    'another case' => ['EXEC($command);', ['exec']],
+    'callable string' => ["array_map('shell_exec', \$commands);", ['shell_exec']],
+    'callable string in another case' => ["array_map('\\\\System', \$commands);", ['system']],
+    'first-class callable' => ['$run = passthru(...);', ['passthru']],
+    'curl' => ['curl_exec($handle);', ['curl_exec']],
+    'socket' => ["fsockopen('example.com', 80);", ['fsockopen']],
+    'mail' => ["mail('a@example.com', 'b', 'c');", ['mail']],
+]);
+
+it('detects every filesystem write (CAP-11)', function(string $code, array $expected) {
+    expect(readOnlyViolations("<?php {$code}"))->toBe($expected);
+})->with([
+    'file_put_contents' => ["file_put_contents('a', 'b');", ['file_put_contents']],
+    'fopen for writing' => ["fopen('a', 'w');", ['fopen with a write or unknown mode']],
+    'fopen for appending' => ["fopen('a', 'ab');", ['fopen with a write or unknown mode']],
+    'fopen for reading and writing' => ["fopen('a', 'r+');", ['fopen with a write or unknown mode']],
+    'fopen with a variable mode' => ['fopen($path, $mode);', ['fopen with a write or unknown mode']],
+    'fopen without a mode' => ['fopen($path);', ['fopen with a write or unknown mode']],
+    'fopen as a callable' => ["array_map('fopen', \$paths);", ['fopen']],
+    'fwrite' => ['fwrite($handle, $data);', ['fwrite']],
+    'fputs' => ['fputs($handle, $data);', ['fputs']],
+    'unlink' => ['unlink($path);', ['unlink']],
+    'rename' => ['rename($from, $to);', ['rename']],
+    'mkdir' => ['mkdir($path);', ['mkdir']],
+    'rmdir' => ['rmdir($path);', ['rmdir']],
+    'touch' => ['touch($path);', ['touch']],
+    'copy' => ['copy($from, $to);', ['copy']],
+    'chmod' => ['chmod($path, 0777);', ['chmod']],
+    'tempnam' => ["tempnam('/tmp', 'x');", ['tempnam']],
+    'tmpfile' => ['tmpfile();', ['tmpfile']],
+    'symlink' => ['symlink($from, $to);', ['symlink']],
+    'error_log to a file' => ["error_log('x', 3, \$path);", ['error_log']],
+    'Craft file helper' => ["\\craft\\helpers\\FileHelper::writeToFile(\$path, 'x');", ['FileHelper', '::writeToFile']],
+    'imported file helper' => ["use yii\\helpers\\FileHelper; FileHelper::createDirectory(\$path);", ['FileHelper', 'FileHelper', '::createDirectory']],
+    'file helper by name' => ["\$helper = 'craft\\\\helpers\\\\FileHelper';", ['FileHelper']],
+    'SplFileObject' => ["new SplFileObject(\$path, 'w');", ['SplFileObject']],
+    'volume write' => ["\$fs->writeFileFromStream(\$path, \$stream);", ['->writeFileFromStream']],
+    'volume delete' => ['$fs->deleteFile($path);', ['->deleteFile']],
+]);
+
+it('detects Craft save, delete and set calls and project config writes (CAP-11)', function(string $code, array $expected) {
+    expect(readOnlyViolations("<?php {$code}"))->toBe($expected);
+})->with([
+    'element save' => ['Craft::$app->getElements()->saveElement($entry);', ['->saveElement']],
+    'element delete' => ['Craft::$app->elements->deleteElement($entry);', ['->deleteElement']],
+    'plugin settings save' => ['$plugins->savePluginSettings($plugin, []);', ['->savePluginSettings']],
+    'licence key set' => ["\$plugins->setPluginLicenseKey('a', 'b');", ['->setPluginLicenseKey']],
+    'project config set' => ["Craft::\$app->getProjectConfig()->set('a', 1);", ['->set']],
+    'project config remove' => ["Craft::\$app->projectConfig->remove('a');", ['->remove']],
+    'project config apply' => ['$config->applyExternalChanges();', ['->applyExternalChanges']],
+    'project config nullsafe' => ["\$config?->set('a', 1);", ['->set']],
+    'model save' => ['$record->save();', ['->save']],
+    'static record delete' => ['Record::deleteAll();', ['::deleteAll']],
+    'database insert helper' => ["Db::insert('{{%a}}', []);", ['::insert']],
+    'database command' => ["\$db->createCommand()->update('{{%a}}', [])->execute();", ['->createCommand', '->update', '->execute']],
+    'plugin install' => ["\$plugins->installPlugin('a');", ['->installPlugin']],
+    'cache flush' => ['$cache->flush();', ['->flush']],
+    'method in another case' => ['$record->SAVE();', ['->SAVE']],
+    'method in lower case' => ["\$plugins->setpluginlicensekey('a', 'b');", ['->setpluginlicensekey']],
+    'first-class callable' => ['$save = $record->save(...);', ['->save']],
+    'method name as a callable string' => ["\$f = [\$record, 'saveElement'];", ["'saveElement'"]],
+]);
+
+it('detects URL rule registration and control panel routes (CAP-11, AD-5)', function(string $code, array $expected) {
+    expect(readOnlyViolations("<?php {$code}"))->toBe($expected);
+})->with([
+    'cp url rules event' => ['Event::on(UrlManager::class, UrlManager::EVENT_REGISTER_CP_URL_RULES, $f);', ['url rule: UrlManager', 'url rule: UrlManager', 'url rule: EVENT_REGISTER_CP_URL_RULES']],
+    'url manager by name' => ["\$e = 'craft\\\\web\\\\UrlManager';", ['url rule: UrlManager']],
+    'register url rules event class' => ['function f(RegisterUrlRulesEvent $e) {}', ['url rule: RegisterUrlRulesEvent']],
+    'rules added at runtime' => ['$app->getUrlManager()->addRules([]);', ['url rule: getUrlManager', 'url rule: addRules']],
+    'url manager property' => ['$app->urlManager;', ['url rule: urlManager']],
+    'registerUrlRules' => ['$this->registerUrlRules();', ['url rule: registerUrlRules']],
+    'cpUrlRules in config' => ["\$config = ['cpUrlRules' => []];", ['url rule: cpUrlRules']],
+    'siteUrlRules' => ['$siteUrlRules = [];', ['url rule: siteUrlRules']],
+    'control panel section' => ['class P { public bool $hasCpSection = true; }', ['url rule: hasCpSection']],
+    'settings page' => ['$this->hasCpSettings = true;', ['url rule: hasCpSettings']],
+    'controller map' => ["\$this->controllerMap = ['a' => 'B'];", ['url rule: controllerMap']],
+    'controller namespace' => ["\$this->controllerNamespace = 'a';", ['url rule: controllerNamespace']],
+]);
+
+it('ignores read-only code that only looks like a forbidden call', function(string $code) {
+    expect(readOnlyViolations("<?php {$code}"))->toBe([]);
+})->with([
+    'own static method' => ['self::updateConfig([]);'],
+    'own late static method' => ['static::setUp();'],
+    'method declaration' => ['class A { public function setSettings(array $s): void {} }'],
+    'method named exec' => ['$query->exec();'],
+    'static method named system' => ['Foo::system();'],
+    'constant that starts with set' => ['Foo::SETTINGS;'],
+    'property named save' => ['$a->save;'],
+    'agent settings reader' => ['$this->agent->settings();'],
+    'named argument' => ['f(copy: true);'],
+    'fopen for reading' => ["fopen('a', 'r');"],
+    'fopen for binary reading' => ['fopen($path, "rb");'],
+    'assert with an expression' => ['assert($a === 1);'],
+    'literal include' => ["require 'a.php';"],
+    'literal include in parentheses' => ["include_once('a.php');"],
+    'include relative to the file' => ["require __DIR__ . '/a.php';"],
+    'string that merely contains a name' => ["\$a = 'exec now';"],
+    'cache read' => ["\$cache->get('a');"],
+    'cache add' => ["\$cache->add('a', 1, 60);"],
+    'queue push' => ['$queue->push($job);'],
+]);
+
+it('rejects controllers in Craft\'s web namespace (CAP-11, AD-5)', function(string $path, string $code, array $expected) {
+    expect(webControllerViolations($path, "<?php {$code}"))->toBe($expected);
+})->with([
+    'web controller directory' => ['controllers/ReportController.php', 'class ReportController {}', ["controllers/ReportController.php is in Craft's web controller namespace"]],
+    'controller class elsewhere' => ['http/IngestController.php', 'class IngestController {}', ['IngestController outside console/controllers']],
+    'anonymous class extending a controller' => ['adapters/A.php', 'new class extends \craft\web\Controller {};', ['\craft\web\Controller outside console/controllers']],
+    'console controller' => ['console/controllers/PushController.php', 'class PushController extends Controller {}', []],
+    'class constant' => ['adapters/A.php', '$a = PushController::class;', []],
+]);
+
+it('allows only Craft, sodium and the protocol package as dependencies (CAP-11, AD-5)', function() {
+    expect(dependencyViolations(requiredPackages(__DIR__ . '/../composer.json')))->toBe([])
+        ->and(protocolDependencyViolations(requiredPackages(__DIR__ . '/../vendor/watchkeeperhq/watchkeeper-protocol/composer.json')))->toBe([])
+    ;
+});
+
+it('rejects a dependency off the allowlist', function(string $package) {
+    expect(dependencyViolations(['php' => '^8.2', 'craftcms/cms' => '^5.0', $package => '*']))->toBe([$package]);
+})->with(['guzzlehttp/guzzle', 'ext-curl', 'symfony/process', 'craftcms/cms-extra']);
+
+it('accepts every package on the allowlist', function() {
+    expect(dependencyViolations(['php' => '^8.2', 'ext-sodium' => '*', 'craftcms/cms' => '^5.0', 'watchkeeperhq/watchkeeper-protocol' => '*']))->toBe([]);
+});
+
+it('rejects a protocol package that would bring in a library', function() {
+    expect(protocolDependencyViolations(['php' => '^8.2', 'ext-json' => '*', 'symfony/process' => '^7.0']))->toBe(['symfony/process']);
 });

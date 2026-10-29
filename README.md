@@ -125,6 +125,8 @@ The plugin writes nothing of its own to files, the database or project config. I
 - When Craft has no cached update information, Craft checks for updates. This sends the CMS licence key and the site's host to Craft's update server and may refresh Craft's licence data. When Craft's server issues a licence in its answer, Craft may write `config/license.key`, `.env` or project config. The plugin gives this check the `timeout` setting for connecting and for the whole request, so it cannot hang the report; a check that runs out of time counts as failed. It does this with a copy of Craft's API client that keeps any handler or middleware the site configured, and puts the original client back afterwards.
 - Craft may refresh or clear its project config cache while checking for pending project config changes.
 
+These limits are enforced by the test suite. A static test reads the plugin's source as PHP tokens and fails on shell and `eval` calls, backticks, `unserialize`, includes of computed paths, filesystem writes, Craft save, delete and set calls, project config writes, URL rules, control panel pages, web controllers and any dependency other than Craft, `ext-sodium` and the protocol package. A runtime test runs every command, the queued job and the web trigger in a fresh Craft process while recording HTTP requests, SQL statements, cache writes and file writes, and fails on anything not listed above. The report test fails on any key the protocol schema does not define.
+
 PHP values in the report, such as the memory limit, are those of the PHP that builds it. When the report is built from cron, these are the command line values, which can differ from the web server's.
 
 ## Development

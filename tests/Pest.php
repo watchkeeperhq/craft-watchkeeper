@@ -226,3 +226,36 @@ function lastJsonLine(string $stdout): array
 
     return is_array($decoded) ? $decoded : throw new RuntimeException('No JSON result.');
 }
+
+/**
+ * Key paths in a report body that the protocol schema does not define (AD-5's payload allowlist).
+ *
+ * @return list<string>
+ */
+function keysOutsideSchema(string $body, int $signedTimestamp): array
+{
+    $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+    $validated = (new watchkeeperhq\protocol\Schema\ReportValidator())->validate($body, $signedTimestamp)->report->toArray();
+
+    return array_values(array_diff(keyPaths(is_array($decoded) ? $decoded : []), keyPaths($validated)));
+}
+
+/**
+ * @param array<array-key, mixed> $value
+ * @return list<string>
+ */
+function keyPaths(array $value, string $prefix = ''): array
+{
+    $paths = [];
+
+    foreach ($value as $key => $child) {
+        $path = $prefix . $key;
+        $paths[] = $path;
+
+        if (is_array($child)) {
+            $paths = [...$paths, ...keyPaths($child, "{$path}.")];
+        }
+    }
+
+    return $paths;
+}
