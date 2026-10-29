@@ -4,34 +4,8 @@ declare(strict_types=1);
 
 use craft\services\Api;
 use craft\services\Updates;
-use yii\caching\ArrayCache;
-
-class RecordingCache extends ArrayCache
-{
-    /** @var list<array{key: string, value: array<array-key, mixed>, duration: int}> */
-    public array $writes = [];
-
-    public function set($key, $value, $duration = null, $dependency = null): bool
-    {
-        if (is_string($key) && is_array($value) && is_int($duration)) {
-            $this->writes[] = ['key' => $key, 'value' => $value, 'duration' => $duration];
-        }
-
-        return parent::set($key, $value, $duration, $dependency);
-    }
-}
-
-class OfflineApi extends Api
-{
-    public int $calls = 0;
-
-    public function getUpdates(array $maxVersions = []): never
-    {
-        $this->calls++;
-
-        throw new RuntimeException('offline');
-    }
-}
+use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
+use watchkeeperhq\watchkeeper\tests\Support\RecordingCache;
 
 /**
  * @return array{Updates, OfflineApi, RecordingCache}
