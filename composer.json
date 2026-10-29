@@ -2,12 +2,24 @@
     "name": "watchkeeperhq/craft-watchkeeper",
     "description": "Read-only Craft CMS plugin that reports update, licence and health status to Watchkeeper.",
     "type": "craft-plugin",
+    "homepage": "https://watchkeeperhq.com",
     "license": "proprietary",
+    "authors": [
+        {
+            "name": "Watchkeeper",
+            "email": "hello@watchkeeperhq.com",
+            "homepage": "https://watchkeeperhq.com"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/watchkeeperhq/craft-watchkeeper/issues",
+        "source": "https://github.com/watchkeeperhq/craft-watchkeeper"
+    },
     "require": {
         "php": "^8.2",
         "craftcms/cms": "^5.0",
         "ext-sodium": "*",
-        "watchkeeperhq/watchkeeper-protocol": "@dev"
+        "watchkeeperhq/watchkeeper-protocol": "^0.1@dev"
     },
     "repositories": [
         {
@@ -34,6 +46,7 @@
         "handle": "watchkeeper",
         "name": "Watchkeeper",
         "developer": "Watchkeeper",
+        "developerUrl": "https://watchkeeperhq.com",
         "documentationUrl": "https://watchkeeperhq.com",
         "class": "watchkeeperhq\\watchkeeper\\Plugin"
     },
