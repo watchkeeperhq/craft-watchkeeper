@@ -10,3 +10,8 @@
 .idea/
 .vscode/
 /composer.lock
+
+/tests/_craft/.env
+/tests/_craft/config/project/
+/tests/_craft/config/license.key
+/tests/_craft/storage/

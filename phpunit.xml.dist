@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="vendor/autoload.php"
+         bootstrap="tests/bootstrap.php"
          colors="true"
          failOnWarning="true"
          failOnRisky="true">
     <testsuites>
-        <testsuite name="Unit">
+        <testsuite name="Agent">
             <directory>tests</directory>
         </testsuite>
     </testsuites>
@@ -14,9 +14,5 @@
         <include>
             <directory>src</directory>
         </include>
-        <exclude>
-            <!-- The console controller needs a booted Craft app. -->
-            <file>src/console/controllers/KeygenController.php</file>
-        </exclude>
     </source>
 </phpunit>
