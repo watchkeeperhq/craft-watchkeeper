@@ -10,12 +10,12 @@ class Keygen
 {
     public const ENV_VARIABLE = 'WATCHKEEPER_PRIVATE_KEY';
 
-    public function run(?string $configuredKey, bool $force): KeygenResult
+    public function run(?string $configuredKey, bool $force): CommandResult
     {
         $keyIsConfigured = $configuredKey !== null && $configuredKey !== '';
 
         if ($keyIsConfigured && ! $force) {
-            return new KeygenResult(1, [
+            return new CommandResult(1, [
                 sprintf('%s is already set. Nothing was generated. Run with --force to generate a new key.', self::ENV_VARIABLE),
             ]);
         }
@@ -35,6 +35,6 @@ class Keygen
             $lines[] = sprintf('The existing %s is unchanged.', self::ENV_VARIABLE);
         }
 
-        return new KeygenResult(0, $lines);
+        return new CommandResult(0, $lines);
     }
 }

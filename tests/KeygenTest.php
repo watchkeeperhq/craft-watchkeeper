@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 use watchkeeperhq\protocol\Keys\KeyId;
 use watchkeeperhq\watchkeeper\services\Keygen;
-use watchkeeperhq\watchkeeper\services\KeygenResult;
+use watchkeeperhq\watchkeeper\services\CommandResult;
 
 const ENV_PREFIX = 'WATCHKEEPER_PRIVATE_KEY=';
 
-$lineAfter = function(KeygenResult $result, string $label): string {
+$lineAfter = function(CommandResult $result, string $label): string {
     $index = array_search($label, $result->lines, true);
 
     return $result->lines[$index + 1];
 };
 
-$privateKey = fn (KeygenResult $result): string => substr(
+$privateKey = fn (CommandResult $result): string => substr(
     array_values(array_filter($result->lines, fn (string $line): bool => str_starts_with($line, ENV_PREFIX)))[0],
     strlen(ENV_PREFIX),
 );

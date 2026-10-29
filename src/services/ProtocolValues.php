@@ -24,6 +24,10 @@ class ProtocolValues
 
     public const MAX_COUNT = 2147483647;
 
+    public const MIN_PUSH_INTERVAL = 60;
+
+    public const MAX_PUSH_INTERVAL = 86400;
+
     private const ENVIRONMENTS = [
         'production' => Environment::Production,
         'prod' => Environment::Production,

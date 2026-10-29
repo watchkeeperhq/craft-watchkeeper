@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
-class KeygenResult
+class CommandResult
 {
     /**
      * @param list<string> $lines

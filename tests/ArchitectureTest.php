@@ -32,10 +32,14 @@ const DYNAMIC_FUNCTIONS = [
 /*
  * Craft finds these by convention and requires them to extend its base classes; they may name
  * that base class and nothing else from Craft. The keygen command must read the key from the environment.
+ * Craft's createSettingsModel() must return a craft\base\Model, so the settings model extends it.
  */
 const ENTRY_POINT_ALLOWANCES = [
     'Plugin.php' => ['craft\base\Plugin'],
+    'models/Settings.php' => ['craft\base\Model'],
     'console/controllers/KeygenController.php' => ['craft\console\Controller', '$_SERVER', 'getenv'],
+    'console/controllers/PreviewController.php' => ['craft\console\Controller'],
+    'console/controllers/StatusController.php' => ['craft\console\Controller'],
 ];
 
 /**

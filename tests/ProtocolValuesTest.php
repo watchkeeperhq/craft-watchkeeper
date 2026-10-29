@@ -11,7 +11,7 @@ it('uses the same patterns and limits as the protocol validator', function(Refle
 })->with(fn (): array => [
     ...array_map(
         fn (string $name): array => [new ReflectionClassConstant(ReportValidator::class, $name)],
-        ['VERSION', 'HANDLE', 'PACKAGE_NAME', 'REPLACEMENT', 'MEMORY_LIMIT'],
+        ['VERSION', 'HANDLE', 'PACKAGE_NAME', 'REPLACEMENT', 'MEMORY_LIMIT', 'MIN_PUSH_INTERVAL', 'MAX_PUSH_INTERVAL'],
     ),
     ...array_map(
         fn (string $name): array => [new ReflectionClassConstant(FieldReader::class, $name)],
