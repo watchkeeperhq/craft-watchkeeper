@@ -7,7 +7,7 @@ All notable changes are recorded here. The format follows Keep a Changelog and t
 ### Added
 
 - Released under the MIT licence, copyright Mike Stephens, as the Craft Plugin Store requires of a free plugin.
-- The Craft 5 plugin `watchkeeper`, with Pint, PHPStan at level max, Pest, CI on PHP 8.2 and 8.4, Renovate and package manifest tests.
+- The Craft 5 plugin `watchkeeper`, with Pint, PHPStan at level max, Pest, CI on PHP 8.2 and 8.5, Renovate and package manifest tests.
 - `watchkeeper/keygen` creates the site's key pair and prints the `WATCHKEEPER_PRIVATE_KEY=` line, the public key and its fingerprint. It refuses when the variable is already set, unless `--force` is given, and writes nothing.
 - A Craft 5 integration test suite that installs the plugin into a real Craft on Postgres.
 - The report: Craft version, edition, environment and maintenance mode; PHP version, OPcache, memory limit and maximum execution time; five Craft config flags; available updates with criticality; installed plugins with licence status; and health (queue job counts, deprecation warnings and pending project config changes). It is built from read-only Craft adapters and checked against the protocol schema before it is used. A value that cannot be read is sent as `null` and logged once as `reason=probe_failed probe=<name>`.
