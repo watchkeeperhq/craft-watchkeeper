@@ -8,8 +8,8 @@ it('is a Craft plugin with the watchkeeper handle', function() {
     ;
 });
 
-it('targets Craft 5 only', function() {
-    expect(manifest()['require']['craftcms/cms'])->toBe('^5.0');
+it('targets Craft 5.10 and later Craft 5 releases, the oldest CI proves', function() {
+    expect(manifest()['require']['craftcms/cms'])->toBe('^5.10');
 });
 
 it('is MIT licensed, as the Plugin Store requires of a free plugin', function() {

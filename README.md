@@ -6,7 +6,7 @@ Part of [Watchkeeper](https://watchkeeperhq.com), which tells agencies which of 
 
 ## Requirements
 
-- Craft CMS 5.
+- Craft CMS 5.10 or later.
 - PHP 8.2 or later, with the `sodium` extension. Check both the command line PHP and the web server's PHP, since they can differ: `php -m | grep sodium`.
 - A working Craft cache. The plugin keeps its push times and its lock there, and reads Craft's update and licence information from it. Without one, the update check is reported as unknown and plugins are listed with the licence status `unknown`.
 - A shared cache when the site runs on more than one server. Craft's default file cache is local to each server, so each server keeps its own schedule and sends its own report each interval. Point Craft's `cache` component at a shared store such as Redis or the database to send one report per interval.
@@ -16,44 +16,17 @@ Part of [Watchkeeper](https://watchkeeperhq.com), which tells agencies which of 
 
 ## Install
 
-### 1. Give Composer access to the repositories
-
-Until the first release is published, the plugin and the protocol package it depends on are installed from private GitHub repositories. Composer needs a GitHub token that can read both: a fine-grained personal access token with read-only access to the contents of `watchkeeperhq/craft-watchkeeper` and `watchkeeperhq/watchkeeper-protocol` is enough.
-
-```sh
-composer config --global github-oauth.github.com <token>
-```
-
-On a deployment server or in a build pipeline, give the token through the `COMPOSER_AUTH` environment variable instead, for example `COMPOSER_AUTH='{"github-oauth":{"github.com":"<token>"}}'`. Never commit an `auth.json` that holds the token.
-
-### 2. Require the plugin
+### 1. Require the plugin
 
 From the Craft project's root:
 
 ```sh
-composer config repositories.craft-watchkeeper vcs https://github.com/watchkeeperhq/craft-watchkeeper.git
-composer config repositories.watchkeeper-protocol vcs https://github.com/watchkeeperhq/watchkeeper-protocol.git
-composer require watchkeeperhq/craft-watchkeeper:dev-main "watchkeeperhq/watchkeeper-protocol:^0.1@dev"
+composer require watchkeeperhq/craft-watchkeeper
 ```
 
-This adds both repositories to the project's `composer.json`:
+Composer also installs the protocol package the plugin depends on, `watchkeeperhq/watchkeeper-protocol`.
 
-```json
-"repositories": [
-    {
-        "type": "vcs",
-        "url": "https://github.com/watchkeeperhq/craft-watchkeeper.git"
-    },
-    {
-        "type": "vcs",
-        "url": "https://github.com/watchkeeperhq/watchkeeper-protocol.git"
-    }
-]
-```
-
-The protocol package is required by name as well, because it has no stable release yet and Composer accepts a development version only when the project itself asks for one.
-
-### 3. Install the plugin in Craft
+### 2. Install the plugin in Craft
 
 ```sh
 php craft plugin/install watchkeeper
@@ -61,7 +34,7 @@ php craft plugin/install watchkeeper
 
 Or install it from Settings, Plugins in the control panel. The plugin has no database tables or migrations.
 
-### 4. Set it up in the control panel
+### 3. Set it up in the control panel
 
 As an admin, open Settings, Plugins, Watchkeeper. Until the site is connected, the page is a five-step wizard:
 
@@ -75,9 +48,9 @@ Once every setting is valid, the page also shows what `watchkeeper/status` shows
 
 The fingerprint must match the one the dashboard shows for the site. Each site needs its own key.
 
-Then add the cron line (see [step 6](#6-add-the-cron-line)).
+Then add the cron line (see [step 5](#5-add-the-cron-line)).
 
-### 5. Or set it up from the command line
+### 4. Or set it up from the command line
 
 Everything the wizard does is also available from the console and `config/watchkeeper.php`, for sites that keep their settings in code or where admin changes are turned off.
 
@@ -141,7 +114,7 @@ The key fingerprint above is an example, not a real key. A setting that is missi
 
 To see exactly what the site will send, run `php craft watchkeeper/preview`. It prints the report as JSON and sends nothing. Then send the first report with `php craft watchkeeper/push --force`. It prints `Sent.` when the dashboard accepts the report. Anything else is one line giving the reason; see [Troubleshooting](#troubleshooting).
 
-### 6. Add the cron line
+### 5. Add the cron line
 
 ```
 */15 * * * * cd /path/to/project && php craft watchkeeper/push > /dev/null
@@ -186,7 +159,7 @@ The settings page is Craft's own plugin settings screen at Settings, Plugins, Wa
 - They accept only a `POST` with Craft's CSRF token that asks for JSON. A `GET` is refused, and so is the same action requested through the front-end `/actions/` URL.
 - They take no input. Generate key uses the variable name `privateKey` gives for the line it shows, and Test connection uses the effective settings.
 - Generate key returns the private key only in the body of its own response, sent with `Cache-Control: no-store`. It is never redirected, stored in the session or a flash message, logged or saved. If generating fails, the error says only that the key could not be generated.
-- Test connection runs the `push --force` path: the same lock, the same reason codes and lines, and the same record of the attempt and any back-off as a scheduled push. It skips only the due check and the back-off; while another push holds the lock it says `Not sent: another push is running.`, and it can run again as soon as the lock is free. It is the only request that waits on the dashboard, for at most `timeout` seconds. Opening the settings page once setup is complete builds the preview, which can wait on Craft's own update check for up to `timeout` seconds when Craft has no cached update information.
+- Test connection runs the `push --force` path: the same lock, the same reason codes and lines, and the same record of the attempt and any back-off as a scheduled push. It skips only the due check and the back-off; while another push holds the lock it says `Not sent: another push is running.`, and it can run again as soon as the lock is free. It is the only request that waits on the dashboard. It can take up to twice `timeout`: building the report may wait on Craft's own update check for up to `timeout` seconds when Craft has no cached update information, and the request then waits up to `timeout` again. With a `timeout` above 15 seconds, check that the web server's PHP `max_execution_time` allows for that. Opening the settings page once setup is complete builds the preview, which can wait on Craft's own update check for up to `timeout` seconds when Craft has no cached update information.
 
 The page uses Craft's own control panel components. Its script is a small asset bundle published by Craft. If you use Craft's debug toolbar, it records the raw body of every form you submit, including the settings form; the page's script stops a key pasted into the private key field before it is submitted, but keep the toolbar off on production sites.
 
@@ -218,7 +191,7 @@ After a failed run (any run that took the lock and did not end with `Sent.`, inc
 
 - Only a `202` response counts as success. Any other status, a redirect, a timeout, or a TLS or DNS failure is a failure. Redirects are never followed and the response body is never read.
 - The `timeout` setting limits both connecting and the whole request.
-- The push ignores `config/guzzle.php`, so site HTTP client settings cannot turn off certificate checks, follow redirects, store cookies or trace the request. Only Craft's `httpProxy` general setting applies. Certificates are always verified.
+- The push ignores `config/guzzle.php`, so site HTTP client settings cannot turn off certificate checks, follow redirects, store cookies or trace the request. Craft's `httpProxy` general setting applies; when it is not set, Guzzle's standard `HTTPS_PROXY` and `NO_PROXY` environment variables (and `HTTP_PROXY` on the command line) do. Certificates are always verified.
 - A report over 256 KB is not sent.
 - When a setting is missing or malformed, nothing is sent and one warning naming the setting is logged.
 
@@ -238,7 +211,7 @@ Run `php craft watchkeeper/status` first, then find the reason code in Craft's l
 
 | Reason code | Line printed by `push` | What to check |
 |---|---|---|
-| `bad_settings` | `Not sent: <setting> is not configured.` or `... is invalid.` | The named setting. `status` shows which. Nothing was sent. `privateKey` must be `$NAME`: `${NAME}` and a literal key are invalid. A reference inside a value, such as `https://${HOST}`, is no longer expanded. |
+| `bad_settings` | `Not sent: <setting> is not configured.` or `... is invalid.` | The named setting. `status` shows which. Nothing was sent. `privateKey` must be `$NAME`: `${NAME}` and a literal key are invalid. A reference inside a value, such as `https://${HOST}`, is not expanded. |
 | `rejected` | `Not delivered: the dashboard answered <status>.` | For `401`: the server clock (see [Server clock](#server-clock)); that the site exists in the dashboard and its key is not revoked; that the fingerprint in `status` matches the dashboard's; that `dashboardUrl` is the dashboard's own base URL, since the signature covers its host and path. The dashboard gives the same `401` for every reason and logs the reason on its side. Other statuses come from the dashboard or a proxy in front of it. |
 | `redirected` | `Not delivered: the dashboard answered <status> and redirects are not followed.` | `dashboardUrl` points at an old address or a host that redirects. Use the final https URL. |
 | `transport_failed` | `Not delivered: the dashboard could not be reached.` | DNS, firewall rules for outbound HTTPS, the TLS certificate (it is always verified), `httpProxy`, and whether `timeout` is long enough. |
@@ -289,12 +262,10 @@ The test suite enforces these limits. A static test reads the plugin's source as
     ```
 
 3. If Craft's queue holds a waiting `Sending a Watchkeeper report` job, run the queue once with `php craft queue/run` before removing the package. With the plugin uninstalled the job sends nothing and ends.
-4. Remove the packages and their repositories:
+4. Remove the package:
 
     ```sh
-    composer remove watchkeeperhq/craft-watchkeeper watchkeeperhq/watchkeeper-protocol
-    composer config --unset repositories.craft-watchkeeper
-    composer config --unset repositories.watchkeeper-protocol
+    composer remove watchkeeperhq/craft-watchkeeper
     ```
 
 5. Delete `config/watchkeeper.php`, if you created one, and the `WATCHKEEPER_PRIVATE_KEY` and `WATCHKEEPER_DASHBOARD_URL` lines from the environment. Craft removes the saved settings from project config when it uninstalls the plugin.
@@ -311,7 +282,7 @@ composer check
 
 `composer check` runs the linter, static analysis, the tests with a coverage threshold, and `composer audit`. Run `composer lint`, `composer analyse`, `composer test` or `composer mutate` on their own while working. The integration tests need Postgres; see `.github/workflows/ci.yml` for the settings CI uses.
 
-CI runs the full `composer check` on the highest dependency versions, and lint and the tests on the lowest (Craft 5.0), where static analysis and the audit are skipped because Craft 5.0's own type stubs and advisories are not the agent's to fix. CI also runs every day against the latest Craft 5 release, so a new Craft version is tested without waiting for a push. Each run records the Craft version it tested in the job summary. A failing daily run opens an issue, or comments on the open one.
+CI runs the full `composer check` on the highest dependency versions, and lint and the tests on the oldest Craft the plugin supports (5.10.0) with current libraries, where static analysis and the audit are skipped because that Craft's own type stubs and advisories are not the agent's to fix. CI also runs every day against the latest Craft 5 release, so a new Craft version is tested without waiting for a push. Each run records the Craft version it tested in the job summary. A failing daily run opens an issue, or comments on the open one.
 
 ## Licence
 

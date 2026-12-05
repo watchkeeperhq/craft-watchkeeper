@@ -17,7 +17,7 @@
     },
     "require": {
         "php": "^8.2",
-        "craftcms/cms": "^5.0",
+        "craftcms/cms": "^5.10",
         "ext-sodium": "*",
         "watchkeeperhq/watchkeeper-protocol": "^1.0",
         "psr/clock": "^1.0"
@@ -43,7 +43,8 @@
         "name": "Watchkeeper",
         "developer": "Watchkeeper",
         "developerUrl": "https://watchkeeperhq.com",
-        "documentationUrl": "https://watchkeeperhq.com",
+        "documentationUrl": "https://github.com/watchkeeperhq/craft-watchkeeper#readme",
+        "changelogUrl": "https://raw.githubusercontent.com/watchkeeperhq/craft-watchkeeper/main/CHANGELOG.md",
         "class": "watchkeeperhq\\watchkeeper\\Plugin"
     },
     "scripts": {
