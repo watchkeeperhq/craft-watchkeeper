@@ -311,6 +311,8 @@ composer check
 
 `composer check` runs the linter, static analysis, the tests with a coverage threshold, and `composer audit`. Run `composer lint`, `composer analyse`, `composer test` or `composer mutate` on their own while working. The integration tests need Postgres; see `.github/workflows/ci.yml` for the settings CI uses.
 
+CI also runs every day against the latest Craft 5 release, so a new Craft version is tested without waiting for a push. Each run records the Craft version it tested in the job summary. A failing daily run opens an issue, or comments on the open one.
+
 ## Licence
 
 MIT, copyright Mike Stephens. See [LICENSE](LICENSE).

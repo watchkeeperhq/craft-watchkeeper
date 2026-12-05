@@ -4,6 +4,9 @@ on:
   push:
     branches: [main, 'feature-*']
   pull_request:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -104,3 +107,28 @@ jobs:
         if: matrix.dependencies == 'highest'
         run: composer update --no-interaction --prefer-dist
       - run: composer check
+      - name: Record the Craft version tested
+        if: always() && matrix.dependencies == 'highest'
+        run: echo "Tested with craftcms/cms $(composer show craftcms/cms --format=json | jq -r '.versions[0]') on PHP ${{ matrix.php }}" >> "$GITHUB_STEP_SUMMARY"
+
+  report-scheduled-failure:
+    name: open an issue when the daily Craft check fails
+    needs: [siblings, check]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Daily check against the latest Craft 5 is failing"
+          existing="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --title "$title" --body "The scheduled CI run against the latest Craft 5 and PHP versions failed: $RUN_URL. Check whether a new Craft release changed something the agent relies on, then fix it and publish a patch release."
+          fi
