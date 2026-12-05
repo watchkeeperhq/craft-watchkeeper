@@ -7,6 +7,7 @@ use craft\services\ProjectConfig;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
+use watchkeeperhq\watchkeeper\adapters\SettingsPage;
 use watchkeeperhq\watchkeeper\console\controllers\KeygenController;
 use watchkeeperhq\watchkeeper\console\controllers\PreviewController;
 use watchkeeperhq\watchkeeper\console\controllers\PushController;
@@ -17,6 +18,7 @@ use watchkeeperhq\watchkeeper\Plugin;
 use watchkeeperhq\watchkeeper\tests\Support\CapturesOutput;
 use watchkeeperhq\watchkeeper\tests\Support\LoopbackTransport;
 use watchkeeperhq\watchkeeper\tests\Support\OfflineApi;
+use watchkeeperhq\watchkeeper\tests\Support\OnboardingRequests;
 use watchkeeperhq\watchkeeper\tests\Support\RecordingFileCache;
 use watchkeeperhq\watchkeeper\tests\Support\RecordingFileWrapper;
 use watchkeeperhq\watchkeeper\tests\Support\RecordingQueryTarget;
@@ -76,7 +78,7 @@ $cache->set($app->getUpdates()->cacheKey, json_decode($updateData, true, 512, JS
 $settings->setAttributes(['dashboardUrl' => '$WATCHKEEPER_DASHBOARD_URL'], false);
 
 match ($path) {
-    'forced-push' => $cache->set(PushStateReader::LAST_ATTEMPT_KEY, time() - 60),
+    'forced-push', 'cp-test-connection' => $cache->set(PushStateReader::LAST_ATTEMPT_KEY, time() - 60),
     'queued-job' => $cache->set(PushGateStore::QUEUED_KEY, true, 3600),
     default => null,
 };
@@ -93,6 +95,7 @@ $keyNames = [
     ...array_combine(array_map($cache->buildKey(...), $agentKeys), $agentKeys),
     $cache->buildKey(ProjectConfig::CACHE_KEY) => 'project config cache',
     $cache->buildKey($app->getUpdates()->cacheKey) => 'update check cache',
+    $cache->buildKey(ProjectConfig::STORED_CACHE_KEY) => 'stored project config cache',
     $cache->buildKey((fn (string $name): mixed => $this->getCacheKey($name))->call($schema, $schema->getRawTableName('{{%queue}}'))) => 'queue table schema',
     $cache->buildKey([TagDependency::class, (fn (): string => $this->getCacheTag())->call($schema)]) => 'schema cache tag',
 ];
@@ -104,6 +107,9 @@ $app->getDb()->enableProfiling = true;
 $app->getDb2()->enableProfiling = true;
 
 $transport = new LoopbackTransport($httpsOrigin, $httpOrigin);
+
+// The test's own sign-in lookup is not the agent's work, so it happens before recording starts.
+$admin = str_starts_with($path, 'cp-') ? OnboardingRequests::admin() : null;
 
 $startRecording = function() use ($cache, $queries): void {
     $cache->writes = [];
@@ -173,9 +179,32 @@ if ($path === 'web-trigger') {
         'preview' => $preview->actionIndex(),
         'status' => $status->actionIndex(),
         'keygen' => $keygen->actionIndex(),
+        'cp-generate-key' => (function() use ($plugin, $admin, &$output): int {
+            $response = OnboardingRequests::run($plugin, 'generate-key', ['user' => $admin]);
+            $output = $response instanceof yii\web\Response && is_array($response->data) ? implode(',', array_keys($response->data)) : 'failed';
+
+            return $response instanceof yii\web\Response ? 0 : 1;
+        })(),
+        'cp-test-connection' => (function() use ($plugin, $transport, $admin, &$output): int {
+            $response = OnboardingRequests::run($plugin, 'test-connection', ['transport' => $transport, 'user' => $admin]);
+            $output = $response instanceof yii\web\Response ? (string) json_encode($response->data) : 'failed';
+
+            return $response instanceof yii\web\Response ? 0 : 1;
+        })(),
+        'cp-settings-page' => (function() use ($plugin, &$output): int {
+            $output = (string) strlen(SettingsPage::html($plugin, false)) . ' bytes';
+
+            return 0;
+        })(),
+        'cp-save-settings' => (function() use ($app, $plugin, &$output): int {
+            $saved = $app->getPlugins()->savePluginSettings($plugin, ['dashboardUrl' => '$WATCHKEEPER_DASHBOARD_URL', 'timeout' => '20']);
+            $output = $saved ? 'saved' : 'refused';
+
+            return $saved ? 0 : 1;
+        })(),
         default => 2,
     };
-    $output = $push->output . $preview->output . $status->output . $keygen->output;
+    $output .= $push->output . $preview->output . $status->output . $keygen->output;
 }
 
 Yii::getLogger()->flush();
@@ -189,9 +218,37 @@ $files = array_map(
     RecordingFileWrapper::$writes,
 );
 FileHelper::removeDirectory($cacheDirectory);
+// Craft compiles the page's templates and publishes its script for every control panel page; neither is the plugin's write.
+$craftPageRoots = array_filter([
+    (string) realpath((string) Craft::getAlias($app->getConfig()->getGeneral()->resourceBasePath)),
+    (string) realpath($app->getPath()->getCompiledTemplatesPath()),
+]);
+$craftPageWrites = array_values(array_filter($files, function(string $write) use ($craftPageRoots): bool {
+    $paths = explode(' -> ', (string) preg_replace('/^\w+ /', '', $write));
+
+    foreach ($paths as $path) {
+        if (str_contains($path, '/../')) {
+            return false;
+        }
+
+        $underRoot = false;
+
+        foreach ($craftPageRoots as $root) {
+            $underRoot = $underRoot || str_starts_with($path, $root . DIRECTORY_SEPARATOR);
+        }
+
+        if (! $underRoot) {
+            return false;
+        }
+    }
+
+    return true;
+}));
+$files = array_values(array_diff($files, $craftPageWrites));
 
 echo PHP_EOL, json_encode([
     'exitCode' => $exitCode,
+    'craftPageWrites' => $craftPageWrites,
     'output' => $path === 'keygen' ? (string) count(explode(PHP_EOL, trim($output))) . ' lines' : $output,
     'posted' => $transport->urls,
     'refusedUrls' => RefusingUrlWrapper::$requests,

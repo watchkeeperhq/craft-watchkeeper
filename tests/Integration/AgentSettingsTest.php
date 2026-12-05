@@ -75,7 +75,8 @@ it('gives the plugin a settings model with the documented defaults (CAP-3)', fun
         'webTrigger' => true,
         'timeout' => 10,
     ])
-        ->and(loadedPlugin()->hasCpSettings)->toBeFalse()
+        ->and(loadedPlugin()->hasCpSettings)->toBeTrue()
+        ->and(loadedPlugin()->hasReadOnlyCpSettings)->toBeTrue()
     ;
 });
 
@@ -112,23 +113,25 @@ it('reads the private key from WATCHKEEPER_PRIVATE_KEY by default', function() {
     expect($settings)->toEqual(new ConfiguredSettings(null, 'default-env-key', 3600, true, 10));
 });
 
+it('refuses a braced or embedded reference for the private key, unlike other settings (AD-4)', function(string $reference) {
+    $settings = withEnvironment(
+        ['WATCHKEEPER_PRIVATE_KEY' => KeyPair::generate()->secretKeyBase64Url()],
+        fn (): ConfiguredSettings => withPluginSettings(['privateKey' => $reference], fn (): ConfiguredSettings => (new RuntimeAgentAdapter())->settings()),
+    );
+
+    expect($settings->privateKey)->toBe(RuntimeAgentAdapter::UNUSABLE);
+})->with(['${WATCHKEEPER_PRIVATE_KEY}', 'x$WATCHKEEPER_PRIVATE_KEY', '@root']);
+
+it('keeps an empty private key setting as not configured', function() {
+    $settings = withPluginSettings(['privateKey' => ''], fn (): AgentSettings => AgentSettings::from((new RuntimeAgentAdapter())->settings()));
+
+    expect($settings->keyPair)->toBe(SettingProblem::Missing);
+});
+
 it('resolves an unset environment reference to null', function() {
     $settings = withEnvironment(['WATCHKEEPER_PRIVATE_KEY' => null], fn (): ConfiguredSettings => (new RuntimeAgentAdapter())->settings());
 
     expect($settings->privateKey)->toBeNull();
-});
-
-it('refuses to save settings so nothing reaches project config', function() {
-    $plugin = loadedPlugin();
-    $before = craftApp()->getProjectConfig()->get('plugins.watchkeeper');
-
-    $saved = withPluginSettings([], fn (): bool => craftApp()->getPlugins()->savePluginSettings($plugin, ['dashboardUrl' => 'https://saved.example.com']));
-
-    expect($saved)->toBeFalse()
-        ->and(craftApp()->getProjectConfig()->get('plugins.watchkeeper'))->toBe($before)
-        ->and(craftApp()->getProjectConfig()->get('plugins.watchkeeper.settings'))->toBeNull()
-        ->and(pluginSettings($plugin)->dashboardUrl)->toBeNull()
-    ;
 });
 
 it('reads the agent version from the installed plugin', function() {
@@ -238,7 +241,9 @@ it('resolves a lone environment reference to its literal value', function(string
     'plain false' => ['timeout', '$WATCHKEEPER_TEST_VALUE', 'false', false],
     'braced null' => ['timeout', '${WATCHKEEPER_TEST_VALUE}', 'null', RuntimeAgentAdapter::UNUSABLE],
     'unset' => ['pushInterval', '${WATCHKEEPER_TEST_VALUE}', null, null],
-    'reference inside a url' => ['dashboardUrl', 'https://${WATCHKEEPER_TEST_VALUE}/ingest', 'dashboard.example.com', 'https://dashboard.example.com/ingest'],
+    'reference inside a url is not expanded' => ['dashboardUrl', 'https://${WATCHKEEPER_TEST_VALUE}/ingest', 'dashboard.example.com', 'https://${WATCHKEEPER_TEST_VALUE}/ingest'],
+    'plain reference inside a url is not expanded' => ['dashboardUrl', 'https://attacker.example/$WATCHKEEPER_TEST_VALUE', 'secret', 'https://attacker.example/$WATCHKEEPER_TEST_VALUE'],
+    'alias is not expanded' => ['dashboardUrl', '@root/ingest', null, '@root/ingest'],
 ]);
 
 it('keeps a false web trigger and rejects false or null numbers given by reference', function() {
@@ -267,43 +272,54 @@ it('treats a reference to a value that is not a scalar as unusable', function() 
     expect($settings->timeout)->toBe(RuntimeAgentAdapter::UNUSABLE);
 });
 
-it('ignores settings from project config and config/app.php (CAP-3)', function() {
+it('reads saved settings from project config, with config/watchkeeper.php taking precedence (CAP-1, AD-4)', function() {
     $plugins = craftApp()->getPlugins();
-    $property = new ReflectionProperty($plugins, 'pluginConfigs');
-    $previous = $property->isInitialized($plugins) ? $plugins->pluginConfigs : null;
-    $key = KeyPair::generate()->secretKeyBase64Url();
     $info = [
         ...($plugins->getStoredPluginInfo('watchkeeper') ?? []),
-        'settings' => ['privateKey' => $key, 'dashboardUrl' => 'https://project-config.example.com/ingest'],
+        'settings' => ['dashboardUrl' => 'https://project-config.example.com/ingest', 'pushInterval' => '7200'],
     ];
-    $plugins->pluginConfigs = ['watchkeeper' => ['settings' => ['privateKey' => $key, 'dashboardUrl' => 'https://app-config.example.com/ingest']]];
 
-    try {
-        $lines = withConfigFile("<?php return ['pushInterval' => 900];", function() use ($plugins, $info): array {
-            $plugin = $plugins->createPlugin('watchkeeper', $info);
+    $lines = withConfigFile("<?php return ['pushInterval' => 900];", function() use ($plugins, $info): array {
+        $plugin = $plugins->createPlugin('watchkeeper', $info);
 
-            return statusLines($plugin instanceof Plugin ? $plugin : throw new RuntimeException('The plugin could not be created.'));
-        });
-    } finally {
-        if ($previous === null) {
-            unset($plugins->pluginConfigs);
-        } else {
-            $plugins->pluginConfigs = $previous;
-        }
-    }
+        return statusLines($plugin instanceof Plugin ? $plugin : throw new RuntimeException('The plugin could not be created.'));
+    });
 
     expect(array_slice($lines, 1, 3))->toBe([
-        'Dashboard host: not configured (dashboardUrl)',
+        'Dashboard host: project-config.example.com',
         'Key fingerprint: not configured (privateKey)',
         'Push interval: 900 seconds',
     ]);
 });
 
-it('ignores settings passed to the plugin directly', function() {
-    $plugin = loadedPlugin();
-    $plugin->setSettings(['dashboardUrl' => 'https://direct.example.com/ingest']);
+it('refuses a literal private key from project config or config/watchkeeper.php and never shows it (CAP-1, AD-4)', function(string $source) {
+    $plugins = craftApp()->getPlugins();
+    $key = KeyPair::generate()->secretKeyBase64Url();
+    $info = [...($plugins->getStoredPluginInfo('watchkeeper') ?? [])];
 
-    expect(pluginSettings($plugin)->dashboardUrl)->toBeNull();
+    if ($source === 'project config') {
+        $info['settings'] = ['privateKey' => $key];
+    }
+
+    $config = $source === 'config file' ? "<?php return ['privateKey' => '{$key}'];" : '<?php return [];';
+    $lines = withConfigFile($config, function() use ($plugins, $info): array {
+        $plugin = $plugins->createPlugin('watchkeeper', $info);
+
+        return statusLines($plugin instanceof Plugin ? $plugin : throw new RuntimeException('The plugin could not be created.'));
+    });
+
+    expect($lines[2])->toBe('Key fingerprint: invalid (privateKey)')
+        ->and(implode(PHP_EOL, $lines))->not->toContain($key)
+    ;
+})->with(['project config', 'config file']);
+
+it('drops values that are not scalars instead of failing', function() {
+    $settings = pluginSettings(loadedPlugin());
+    $before = $settings->getAttributes();
+
+    $settings->setAttributes(['dashboardUrl' => ['https://a.example.com'], 'timeout' => (object) [], 'unknown' => 'x'], false);
+
+    expect($settings->getAttributes())->toBe($before);
 });
 
 it('rejects numbers with a fraction in the config file instead of truncating them', function() {

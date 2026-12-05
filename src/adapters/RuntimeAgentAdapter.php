@@ -9,6 +9,7 @@ use RuntimeException;
 use SensitiveParameter;
 use watchkeeperhq\watchkeeper\models\Settings;
 use watchkeeperhq\watchkeeper\Plugin;
+use watchkeeperhq\watchkeeper\services\PrivateKeyReference;
 
 class RuntimeAgentAdapter implements AgentAdapter
 {
@@ -16,7 +17,7 @@ class RuntimeAgentAdapter implements AgentAdapter
 
     public const UNUSABLE = "\0unusable";
 
-    private const LONE_REFERENCE = '/^\$(?:(\w+)|\{(\w+)\})$/D';
+    public const LONE_REFERENCE = '/^\$(?:(\w+)|\{(\w+)\})$/D';
 
     public function __construct(
         private readonly ?Plugin $plugin = null,
@@ -31,9 +32,14 @@ class RuntimeAgentAdapter implements AgentAdapter
             throw new RuntimeException('The plugin has no settings.');
         }
 
+        return $this->configured($settings);
+    }
+
+    public function configured(Settings $settings): ConfiguredSettings
+    {
         return new ConfiguredSettings(
             dashboardUrl: $this->parse($settings->dashboardUrl),
-            privateKey: $this->parse($settings->privateKey),
+            privateKey: $this->privateKey($settings->privateKey),
             pushInterval: $this->parse($settings->pushInterval),
             webTrigger: $this->parse($settings->webTrigger),
             timeout: $this->parse($settings->timeout),
@@ -45,17 +51,27 @@ class RuntimeAgentAdapter implements AgentAdapter
         return $this->plugin()->getVersion();
     }
 
-    private function parse(#[SensitiveParameter] bool|float|int|string|null $value): bool|float|int|string|null
+    // Only a lone `$NAME` is accepted, from every source, so a literal key is refused rather than used.
+    private function privateKey(#[SensitiveParameter] ?string $value): bool|float|int|string|null
     {
-        if (! is_string($value)) {
+        if ($value === null || $value === '') {
             return $value;
         }
 
-        if (preg_match(self::LONE_REFERENCE, $value, $matches) === 1) {
-            return $this->resolve($matches[2] ?? $matches[1]);
+        $name = PrivateKeyReference::variableName($value);
+
+        return $name === null ? self::UNUSABLE : $this->resolve($name);
+    }
+
+    // Only a whole value names a variable; Craft's interpolation of references and aliases inside a value is not used, so
+    // no setting can copy an environment value into the dashboard URL or the control panel.
+    private function parse(#[SensitiveParameter] bool|float|int|string|null $value): bool|float|int|string|null
+    {
+        if (! is_string($value) || preg_match(self::LONE_REFERENCE, $value, $matches) !== 1) {
+            return $value;
         }
 
-        return App::parseEnv($value);
+        return $this->resolve($matches[2] ?? $matches[1]);
     }
 
     // App::parseEnv() turns `false`, `null` and empty values into null, which would silently fall back to a default.

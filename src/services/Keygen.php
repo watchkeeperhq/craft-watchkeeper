@@ -24,7 +24,7 @@ class Keygen
 
         $lines = [
             'Add this line to the site environment:',
-            sprintf('%s=%s', self::ENV_VARIABLE, $keyPair->secretKeyBase64Url()),
+            self::envLine(self::ENV_VARIABLE, $keyPair),
             'Paste this public key into the dashboard:',
             $keyPair->publicKeyBase64Url(),
             'Fingerprint:',
@@ -36,5 +36,10 @@ class Keygen
         }
 
         return new CommandResult(0, $lines);
+    }
+
+    public static function envLine(string $variable, KeyPair $keyPair): string
+    {
+        return "{$variable}={$keyPair->secretKeyBase64Url()}";
     }
 }

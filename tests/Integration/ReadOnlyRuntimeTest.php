@@ -27,7 +27,10 @@ const READ_ONLY_PUSH_CACHE_WRITES = [
 
 /*
  * AD-4's complete side-effect list, per path. Craft refreshes its project config and update caches while the report is
- * built; the web trigger's queue push makes Yii cache the queue table's schema.
+ * built; the web trigger's queue push makes Yii cache the queue table's schema. The control panel paths run the
+ * plugin's own code: Generate key touches nothing, Test connection is the forced push, the settings page is preview
+ * and status (Craft compiles its templates under its mutex and publishes the page's script), and Craft's own plugin-settings save only stages the
+ * change under Craft's mutex until Craft writes project config at the end of the request.
  */
 const READ_ONLY_ALLOWED = [
     'cron-push' => ['cache' => READ_ONLY_PUSH_CACHE_WRITES, 'sql' => ['read', 'mutex'], 'posts' => 1],
@@ -37,6 +40,10 @@ const READ_ONLY_ALLOWED = [
     'preview' => ['cache' => ['set project config cache', 'set update check cache'], 'sql' => ['read'], 'posts' => 0],
     'status' => ['cache' => [], 'sql' => ['read'], 'posts' => 0],
     'keygen' => ['cache' => [], 'sql' => ['read'], 'posts' => 0],
+    'cp-generate-key' => ['cache' => [], 'sql' => ['read'], 'posts' => 0],
+    'cp-test-connection' => ['cache' => READ_ONLY_PUSH_CACHE_WRITES, 'sql' => ['read', 'mutex'], 'posts' => 1],
+    'cp-settings-page' => ['cache' => ['set project config cache', 'set update check cache'], 'sql' => ['read', 'mutex'], 'posts' => 0],
+    'cp-save-settings' => ['cache' => [], 'sql' => ['read', 'mutex'], 'posts' => 0],
 ];
 
 class ReadOnlyContext
@@ -72,7 +79,11 @@ function runRecorded(string $path): array
         ['WATCHKEEPER_PRIVATE_KEY' => readOnlyKey()->secretKeyBase64Url(), 'WATCHKEEPER_DASHBOARD_URL' => readOnlyOrigin() . '/base'],
     );
 
-    return ['status' => $status, 'stderr' => $stderr, 'result' => lastJsonLine($stdout)];
+    try {
+        return ['status' => $status, 'stderr' => $stderr, 'result' => lastJsonLine($stdout)];
+    } catch (JsonException) {
+        throw new RuntimeException("The {$path} run printed no result: " . substr($stdout, -2000) . $stderr);
+    }
 }
 
 /**
@@ -109,6 +120,8 @@ function stringList(array $result, string $key): array
 }
 
 beforeEach(function() {
+    // A project config change made earlier in this test process would otherwise keep the settings save path from locking.
+    releaseProjectConfigLock();
     ReadOnlyContext::$stub = DashboardStub::start();
 });
 
@@ -142,6 +155,7 @@ it('touches nothing beyond the one POST and the allowed cache, mutex and queue c
         ->and(array_count_values($kinds)['queue insert'] ?? 0)->toBe(in_array('queue insert', $allowed['sql'], true) ? 1 : 0)
         ->and(array_values(array_diff(stringList($result, 'cacheWrites'), $allowed['cache'])))->toBe([])
         ->and(array_values(array_filter(stringList($result, 'fileWrites'), fn (string $write): bool => preg_match('#^\w+ cache/#', $write) !== 1)))->toBe([])
+        ->and(stringList($result, 'craftPageWrites') === [] || $path === 'cp-settings-page')->toBeTrue()
         ->and($changedTables)->toBe($path === 'web-trigger' ? ['queue'] : [])
     ;
 

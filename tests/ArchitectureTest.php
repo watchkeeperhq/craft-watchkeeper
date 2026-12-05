@@ -34,10 +34,14 @@ const DYNAMIC_FUNCTIONS = [
  * that base class and nothing else from Craft. The keygen command must read the key from the environment.
  * Craft's createSettingsModel() must return a craft\base\Model, so the settings model extends it.
  * Craft's queue runs only jobs that implement its job interface, so the push job extends craft\queue\BaseJob.
+ * The onboarding controller extends Craft's web controller and returns its responses; the asset bundle extends Craft's
+ * and depends on the control panel's own bundle.
  */
 const ENTRY_POINT_ALLOWANCES = [
     'Plugin.php' => ['craft\base\Plugin'],
     'models/Settings.php' => ['craft\base\Model'],
+    'controllers/OnboardingController.php' => ['craft\web\Controller', 'yii\web\Response', 'yii\web\ServerErrorHttpException'],
+    'assets/OnboardingAsset.php' => ['craft\web\AssetBundle', 'craft\web\assets\cp\CpAsset'],
     'console/controllers/KeygenController.php' => ['craft\console\Controller', '$_SERVER', 'getenv'],
     'console/controllers/PreviewController.php' => ['craft\console\Controller'],
     'console/controllers/StatusController.php' => ['craft\console\Controller'],
@@ -256,8 +260,8 @@ const WRITE_METHODS = [
     'writetofile', 'writefile', 'writefilefromstream', 'renamefile', 'copyfile', 'createdirectory', 'deletedirectory', 'deletefile',
 ];
 
-// The agent's own settings reader starts with "set" but writes nothing.
-const NOT_WRITE_METHODS = ['settings'];
+// The agent's own settings reader and the variable Craft's settings template expects start with "set" but write nothing.
+const NOT_WRITE_METHODS = ['settings', 'settingshtml'];
 
 const URL_RULE_NAMES = [
     'urlmanager', 'geturlmanager', 'urlrule', 'registerurlrulesevent', 'event_register_cp_url_rules', 'event_register_site_url_rules',
@@ -269,12 +273,30 @@ const DEPENDENCY_ALLOWLIST = ['php', 'ext-sodium', 'craftcms/cms', 'watchkeeperh
 
 /*
  * AD-4's side effects: the push state and gate adapters write the agent's own cache entries.
- * Plugin.php fills the in-memory settings model from config/watchkeeper.php; nothing is saved.
+ * The settings model filters what Craft assigns to it in memory; Craft's own plugin-settings save stores it.
+ * The settings page is Craft's own plugin settings screen, not a URL rule the plugin registers.
  */
 const READ_ONLY_ALLOWANCES = [
     'adapters/CachePushGateStore.php' => ['->set', '->delete'],
     'adapters/CachePushStateWriter.php' => ['->set'],
-    'Plugin.php' => ['->setAttributes'],
+    'models/Settings.php' => ['::setAttributes'],
+    'Plugin.php' => ['url rule: hasCpSettings'],
+];
+
+/*
+ * AD-5's only web controller: control panel only, never anonymous, admins only even where allowAdminChanges is false,
+ * POST only, and exactly these actions.
+ */
+const WEB_CONTROLLERS = [
+    'controllers/OnboardingController.php' => ['actionGenerateKey', 'actionTestConnection'],
+];
+
+const WEB_CONTROLLER_GUARDS = [
+    '$allowAnonymous = self :: ALLOW_ANONYMOUS_NEVER ;',
+    '$this -> requireCpRequest ( ) ;',
+    '$this -> requireAdmin ( false ) ;',
+    '$this -> requirePostRequest ( ) ;',
+    '$this -> requireAcceptsJson ( ) ;',
 ];
 
 /**
@@ -378,11 +400,23 @@ function writeMethodCall(array $tokens, int $index): ?string
     $receiver = $tokens[$index - 2] ?? null;
     $isOwnStaticMethod = $operator->is(T_DOUBLE_COLON) && in_array(strtolower((string) $receiver?->text), ['self', 'static'], true);
 
-    if ($isOwnStaticMethod || ($tokens[$index + 1] ?? null)?->text !== '(' || ! isWriteMethod($tokens[$index]->text)) {
+    if ($isOwnStaticMethod || ($tokens[$index + 1] ?? null)?->text !== '(' || ! isWriteMethod($tokens[$index]->text) || isHeaderWrite($tokens, $index)) {
         return null;
     }
 
     return ($operator->is(T_DOUBLE_COLON) ? '::' : '->') . $tokens[$index]->text;
+}
+
+/**
+ * A response or request header set straight on getHeaders(), which AD-5 exempts because it persists nothing.
+ *
+ * @param list<PhpToken> $tokens
+ */
+function isHeaderWrite(array $tokens, int $index): bool
+{
+    $receiver = array_map(fn (PhpToken $token): string => $token->text, array_slice($tokens, max(0, $index - 5), 5));
+
+    return strtolower($tokens[$index]->text) === 'set' && array_map(strtolower(...), array_slice($receiver, 1)) === ['getheaders', '(', ')', '->'] && $receiver[0] === '->';
 }
 
 function isWriteMethod(string $name): bool
@@ -529,7 +563,7 @@ function includesLiteralPath(array $tokens, int $index): bool
 function webControllerViolations(string $relativePath, string $code): array
 {
     if (str_starts_with($relativePath, 'controllers/')) {
-        return ["{$relativePath} is in Craft's web controller namespace"];
+        return approvedWebControllerViolations($relativePath, $code);
     }
 
     if (str_starts_with($relativePath, 'console/controllers/')) {
@@ -549,6 +583,61 @@ function webControllerViolations(string $relativePath, string $code): array
     }
 
     return $violations;
+}
+
+/**
+ * The statements at the top of beforeAction() up to the parent call, where the guards must run before any action does.
+ */
+function guardedPrologue(string $joined): string
+{
+    $matched = preg_match('/function beforeAction \( \$action \) : bool \{ ((?:(?!return|if|\}).)*?) return parent :: beforeAction \( \$action \) ;/', $joined, $match);
+
+    return $matched === 1 ? $match[1] : '';
+}
+
+/**
+ * @return list<string>
+ */
+function approvedWebControllerViolations(string $relativePath, string $code): array
+{
+    $approvedActions = WEB_CONTROLLERS[$relativePath] ?? null;
+
+    if ($approvedActions === null) {
+        return ["{$relativePath} is not an approved web controller"];
+    }
+
+    $tokens = significantTokens($code);
+    $joined = implode(' ', array_map(fn (PhpToken $token): string => $token->text, $tokens));
+    $violations = [];
+    $guarded = guardedPrologue($joined);
+
+    foreach (WEB_CONTROLLER_GUARDS as $guard) {
+        $inPrologue = str_starts_with($guard, '$allowAnonymous') ? str_contains($joined, $guard) : str_contains($guarded, $guard);
+
+        if (! $inPrologue) {
+            $violations[] = "missing {$guard}";
+        }
+    }
+
+    $anonymousSettings = 0;
+
+    foreach ($tokens as $index => $token) {
+        $named = $tokens[$index + 1] ?? null;
+
+        if (in_array($token->text, ['$allowAnonymous', 'allowAnonymous', 'ALLOW_ANONYMOUS_LIVE', 'ALLOW_ANONYMOUS_OFFLINE'], true)) {
+            $anonymousSettings++;
+        }
+
+        if ($token->is(T_FUNCTION) && $named !== null && str_starts_with($named->text, 'action') && ! in_array($named->text, $approvedActions, true)) {
+            $violations[] = "unapproved action {$named->text}";
+        }
+    }
+
+    if ($anonymousSettings !== 1) {
+        $violations[] = 'anonymous access set other than once to ALLOW_ANONYMOUS_NEVER';
+    }
+
+    return array_values(array_unique($violations));
 }
 
 /**
@@ -734,10 +823,41 @@ it('ignores read-only code that only looks like a forbidden call', function(stri
     'queue push' => ['$queue->push($job);'],
 ]);
 
+function guardedController(string $body = '', string $guards = ''): string
+{
+    $guards = $guards !== '' ? $guards : '$this->requireCpRequest(); $this->requireAdmin(false); $this->requirePostRequest(); $this->requireAcceptsJson();';
+
+    return "class OnboardingController extends Controller { protected array|bool|int \$allowAnonymous = self::ALLOW_ANONYMOUS_NEVER; public function beforeAction(\$action): bool { {$guards} return parent::beforeAction(\$action); } public function actionGenerateKey() {} public function actionTestConnection() {} {$body} }";
+}
+
+it('accepts the onboarding controller only with every guard and only its approved actions (CAP-11, AD-5)', function(string $code, array $expected) {
+    expect(webControllerViolations('controllers/OnboardingController.php', "<?php {$code}"))->toBe($expected);
+})->with([
+    'guarded' => [guardedController(), []],
+    'extra action' => [guardedController('public function actionSaveSettings() {}'), ['unapproved action actionSaveSettings']],
+    'admin check that needs admin changes' => [guardedController(guards: '$this->requireCpRequest(); $this->requireAdmin(); $this->requirePostRequest(); $this->requireAcceptsJson();'), ['missing $this -> requireAdmin ( false ) ;']],
+    'no control panel check' => [guardedController(guards: '$this->requireAdmin(false); $this->requirePostRequest(); $this->requireAcceptsJson();'), ['missing $this -> requireCpRequest ( ) ;']],
+    'no post check' => [guardedController(guards: '$this->requireCpRequest(); $this->requireAdmin(false); $this->requireAcceptsJson();'), ['missing $this -> requirePostRequest ( ) ;']],
+    'guards after an early return' => [guardedController(guards: 'if ($action->id === "a") { return true; } $this->requireCpRequest(); $this->requireAdmin(false); $this->requirePostRequest(); $this->requireAcceptsJson();'), ['missing $this -> requireCpRequest ( ) ;', 'missing $this -> requireAdmin ( false ) ;', 'missing $this -> requirePostRequest ( ) ;', 'missing $this -> requireAcceptsJson ( ) ;']],
+    'guards in another method' => [guardedController('private function unused(): void { $this->requireCpRequest(); $this->requireAdmin(false); $this->requirePostRequest(); $this->requireAcceptsJson(); }', '$guarded = false;'), ['missing $this -> requireCpRequest ( ) ;', 'missing $this -> requireAdmin ( false ) ;', 'missing $this -> requirePostRequest ( ) ;', 'missing $this -> requireAcceptsJson ( ) ;']],
+    'anonymous action' => [guardedController('public function init(): void { $this->allowAnonymous = ["test-connection" => self::ALLOW_ANONYMOUS_LIVE]; }'), ['anonymous access set other than once to ALLOW_ANONYMOUS_NEVER']],
+    'anonymous by default' => [str_replace('ALLOW_ANONYMOUS_NEVER', 'ALLOW_ANONYMOUS_LIVE', guardedController()), ['missing $allowAnonymous = self :: ALLOW_ANONYMOUS_NEVER ;', 'anonymous access set other than once to ALLOW_ANONYMOUS_NEVER']],
+]);
+
+it('exempts only header writes straight on getHeaders() from the set ban', function(string $code, array $expected) {
+    expect(readOnlyViolations("<?php {$code}"))->toBe($expected);
+})->with([
+    'response header' => ["\$response->getHeaders()->set('Cache-Control', 'no-store');", []],
+    'project config set' => ["\$config->set('a', 1);", ['->set']],
+    'set after another call' => ["\$app->getProjectConfig()->set('a', 1);", ['->set']],
+    'chained set after a header set' => ["\$response->getHeaders()->set('A', 'b')->set('C', 'd');", ['->set']],
+    'headers saved' => ["\$response->getHeaders()->save();", ['->save']],
+]);
+
 it('rejects controllers in Craft\'s web namespace (CAP-11, AD-5)', function(string $path, string $code, array $expected) {
     expect(webControllerViolations($path, "<?php {$code}"))->toBe($expected);
 })->with([
-    'web controller directory' => ['controllers/ReportController.php', 'class ReportController {}', ["controllers/ReportController.php is in Craft's web controller namespace"]],
+    'unapproved web controller' => ['controllers/ReportController.php', 'class ReportController {}', ['controllers/ReportController.php is not an approved web controller']],
     'controller class elsewhere' => ['http/IngestController.php', 'class IngestController {}', ['IngestController outside console/controllers']],
     'anonymous class extending a controller' => ['adapters/A.php', 'new class extends \craft\web\Controller {};', ['\craft\web\Controller outside console/controllers']],
     'console controller' => ['console/controllers/PushController.php', 'class PushController extends Controller {}', []],
@@ -761,3 +881,39 @@ it('accepts every package on the allowlist', function() {
 it('rejects a protocol package that would bring in a library', function() {
     expect(protocolDependencyViolations(['php' => '^8.2', 'ext-json' => '*', 'symfony/process' => '^7.0']))->toBe(['symfony/process']);
 });
+
+const TEMPLATE_FORBIDDEN = '/<script|<style|\bstyle=|\{%-?\s*(js|script|css|do|includeJs|includeCss|header|redirect)\b|craft\.app|\|\s*raw\b|\bon[a-z]+=/i';
+
+it('keeps the control panel templates free of scripts, styles, raw output and direct Craft calls (AD-5)', function() {
+    $templates = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../src/templates', FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file instanceof SplFileInfo && $file->getExtension() === 'twig') {
+            $templates[] = $file->getPathname();
+        }
+    }
+
+    $violations = [];
+
+    foreach ($templates as $template) {
+        if (preg_match(TEMPLATE_FORBIDDEN, (string) file_get_contents($template), $match) === 1) {
+            $violations[basename($template)] = $match[0];
+        }
+    }
+
+    expect($templates)->not->toBe([])
+        ->and($violations)->toBe([])
+    ;
+});
+
+it('detects scripts, raw output and Craft calls in a template', function(string $code) {
+    expect(preg_match(TEMPLATE_FORBIDDEN, $code))->toBe(1);
+})->with([
+    'script tag' => ['<script>alert(1)</script>'],
+    'js tag' => ['{% js %}x{% endjs %}'],
+    'do tag' => ['{% do craft.app.projectConfig.set("a", 1) %}'],
+    'craft app' => ['{{ craft.app.config.general.securityKey }}'],
+    'raw filter' => ['{{ preview|raw }}'],
+    'inline handler' => ['<button onclick="x()">'],
+    'inline style' => ['<p style="color: red">'],
+]);

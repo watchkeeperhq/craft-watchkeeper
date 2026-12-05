@@ -15,4 +15,20 @@ class ConfigFile
 
         return is_array($config) ? $config : [];
     }
+
+    /**
+     * Names of the settings that config files give, which win over saved settings: config/watchkeeper.php and the plugin's
+     * entry in config/app.php.
+     *
+     * @return list<string>
+     */
+    public static function overriddenNames(string $handle): array
+    {
+        $plugins = CraftApplication::current()->getPlugins();
+        $appConfig = isset($plugins->pluginConfigs[$handle]['settings']) && is_array($plugins->pluginConfigs[$handle]['settings'])
+            ? $plugins->pluginConfigs[$handle]['settings']
+            : [];
+
+        return array_values(array_unique(array_map(strval(...), [...array_keys(self::settings($handle)), ...array_keys($appConfig)])));
+    }
 }

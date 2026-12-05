@@ -320,6 +320,7 @@ it('reports a disabled plugin as installed but not enabled', function() {
         $plugins = buildCraftReport()['plugins'];
     } finally {
         craftApp()->getPlugins()->enablePlugin('watchkeeper');
+        releaseProjectConfigLock();
     }
 
     expect(Fixtures::get(['plugins' => $plugins], 'plugins.0'))->toMatchArray(['handle' => 'watchkeeper', 'enabled' => false])

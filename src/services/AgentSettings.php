@@ -75,19 +75,24 @@ class AgentSettings
         return is_int($this->timeout) ? $this->timeout : self::DEFAULT_TIMEOUT;
     }
 
+    public static function dashboardUrlRule(#[SensitiveParameter] string $value): ?string
+    {
+        try {
+            Endpoint::fromBaseUrl($value);
+        } catch (InvalidEndpoint $invalid) {
+            return $invalid->getMessage();
+        }
+
+        return null;
+    }
+
     private static function dashboardUrl(#[SensitiveParameter] bool|float|int|string|null $value): string|SettingProblem
     {
         if ($value === null || $value === '') {
             return SettingProblem::Missing;
         }
 
-        if (! is_string($value)) {
-            return SettingProblem::Invalid;
-        }
-
-        try {
-            Endpoint::fromBaseUrl($value);
-        } catch (InvalidEndpoint) {
+        if (! is_string($value) || self::dashboardUrlRule($value) !== null) {
             return SettingProblem::Invalid;
         }
 

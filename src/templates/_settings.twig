@@ -1,0 +1,168 @@
+{% import '_includes/forms.twig' as forms %}
+
+{% set suggestions = [{
+    label: 'Environment variables',
+    data: environmentNames|map(name => {name: name}),
+}] %}
+
+{% macro settingField(name, field, config, readOnly, suggestions) %}
+    {% import '_includes/forms.twig' as forms %}
+    {% set locked = field.overridden or readOnly %}
+    {% set config = config|merge({
+        id: name,
+        value: field.value,
+        errors: field.errors|merge(field.warning and (field.overridden or not field.errors) ? [field.warning] : []),
+        warning: field.overridden ? 'This is set in config/watchkeeper.php or config/app.php, which override this field. Change it there.' : null,
+    }) %}
+    {% if locked %}
+        {{ forms.textField(config|merge({disabled: true})) }}
+    {% else %}
+        {{ forms.autosuggestField(config|merge({name: name, suggestions: suggestions})) }}
+    {% endif %}
+{% endmacro %}
+
+{% from _self import settingField %}
+
+{% if readOnly %}
+    <div class="readable" data-watchkeeper-read-only>
+        <p>Admin changes are turned off in this environment, so these settings cannot be changed here. Set each one in <code>config/watchkeeper.php</code> or through an environment variable instead, for example:</p>
+        <pre><code>&lt;?php
+
+return [
+    'dashboardUrl' =&gt; '$WATCHKEEPER_DASHBOARD_URL',
+    'privateKey' =&gt; '$WATCHKEEPER_PRIVATE_KEY',
+];</code></pre>
+        <p>Generate key, Test connection and the status below still work.</p>
+    </div>
+    <hr>
+{% endif %}
+
+{% if complete %}
+    <h2>Status</h2>
+    <ul class="bullets" data-watchkeeper-status>
+        {% for line in status %}
+            <li>{{ line }}</li>
+        {% endfor %}
+    </ul>
+
+    <h2>Report preview</h2>
+    <p>This is exactly what the next report sends to your dashboard.</p>
+    <pre data-watchkeeper-preview><code>{{ preview }}</code></pre>
+    <hr>
+{% else %}
+    <h2>Set up Watchkeeper</h2>
+    <p>Follow these steps to connect this site to your Watchkeeper dashboard.</p>
+{% endif %}
+
+<h3>Step 1 of 5: Choose your dashboard</h3>
+{{ forms.radioGroupField({
+    label: 'Dashboard',
+    id: 'dashboardType',
+    value: 'self-hosted',
+    options: [
+        {label: 'Watchkeeper hosted (watchkeeperhq.com), coming soon', value: 'hosted', disabled: true},
+        {label: 'Self-hosted', value: 'self-hosted', disabled: readOnly},
+    ],
+}) }}
+{{ settingField('dashboardUrl', fields.dashboardUrl, {
+    label: 'Dashboard URL',
+    instructions: 'The https address of your Watchkeeper dashboard. You can use an environment variable, such as $WATCHKEEPER_DASHBOARD_URL.',
+    placeholder: 'https://dashboard.example.com',
+}, readOnly, suggestions) }}
+
+<h3>Step 2 of 5: Generate a key</h3>
+<div data-watchkeeper-section>
+    <p>Generate a key pair for this site. The private key is shown once, on this page, and Watchkeeper never saves it. Copy it into the site's environment before you leave.</p>
+    {% if keyCheck.found %}
+        <p class="light">A key is already set. Generating a new one does not change it.</p>
+    {% endif %}
+    <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/generate-key">Generate key</button>
+    <p data-watchkeeper-message hidden></p>
+    <div data-watchkeeper-result hidden>
+        {{ forms.copytextField({
+            label: 'Private key',
+            instructions: 'Shown once. It is not saved anywhere.',
+            id: 'generatedPrivateKey',
+            inputAttributes: {autocomplete: 'off', data: {'watchkeeper-field': 'privateKey'}},
+        }) }}
+        {{ forms.copytextField({
+            label: 'Line for the .env file or the host\'s environment panel',
+            id: 'generatedEnvLine',
+            inputAttributes: {autocomplete: 'off', data: {'watchkeeper-field': 'envLine'}},
+        }) }}
+        {{ forms.copytextField({
+            label: 'Public key',
+            id: 'generatedPublicKey',
+            inputAttributes: {data: {'watchkeeper-field': 'publicKey'}},
+        }) }}
+        {{ forms.copytextField({
+            label: 'Fingerprint',
+            id: 'generatedFingerprint',
+            inputAttributes: {data: {'watchkeeper-field': 'fingerprint'}},
+        }) }}
+    </div>
+</div>
+
+<h3>Step 3 of 5: Point to the private key</h3>
+{{ settingField('privateKey', fields.privateKey, {
+    label: 'Private key variable',
+    instructions: 'The name of the environment variable that holds the private key, starting with $. The key itself is never saved here.',
+    placeholder: '$' ~ envVariable,
+}, readOnly, suggestions) }}
+<p class="{{ keyCheck.found ? 'success' : 'warning' }}" data-watchkeeper-key-check>{{ keyCheck.message }}</p>
+{% if keyCheck.fingerprint %}
+    <p>Fingerprint: <code>{{ keyCheck.fingerprint }}</code></p>
+{% endif %}
+
+<h3>Step 4 of 5: Add this site to your dashboard</h3>
+{% if card %}
+    <div class="readable" data-watchkeeper-card>
+        <p>On your dashboard, choose Add site and enter these values.</p>
+        <p>These are the values of the primary site.</p>
+        {% if card.siteName %}
+            {{ forms.copytextField({label: 'Site name', id: 'cardSiteName', value: card.siteName}) }}
+        {% else %}
+            {{ forms.field({label: 'Site name'}, '<p>The primary site has no name. Give it one in Settings, Sites.</p>') }}
+        {% endif %}
+        {% if card.baseUrl %}
+            {{ forms.copytextField({label: 'Base URL', id: 'cardBaseUrl', value: card.baseUrl}) }}
+        {% else %}
+            {{ forms.field({label: 'Base URL'}, '<p>The primary site has no base URL. Set one in Settings, Sites.</p>') }}
+        {% endif %}
+        {% if card.environment %}
+            {{ forms.copytextField({label: 'Environment', id: 'cardEnvironment', value: card.environment}) }}
+        {% else %}
+            {{ forms.field({label: 'Environment'}, '<p>This environment is not recognised. Choose the closest match on the dashboard.</p>') }}
+        {% endif %}
+        {{ forms.copytextField({label: 'Public key', id: 'cardPublicKey', value: card.publicKey}) }}
+        {{ forms.copytextField({label: 'Fingerprint', id: 'cardFingerprint', value: card.fingerprint}) }}
+    </div>
+{% else %}
+    <p>These values appear once the private key variable holds a valid key.</p>
+{% endif %}
+
+<h3>Step 5 of 5: Test the connection</h3>
+<div data-watchkeeper-section>
+    <p>Save your settings first. Test connection sends one report now, in the same way as <code>php craft watchkeeper/push --force</code>.</p>
+    <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/test-connection">Test connection</button>
+    <p data-watchkeeper-message hidden></p>
+</div>
+
+<hr>
+
+<h2>Schedule</h2>
+{{ settingField('pushInterval', fields.pushInterval, {
+    label: 'Push interval',
+    instructions: 'How often to send a report, in seconds, from 900 to 86400. The default is 3600.',
+    placeholder: '3600',
+}, readOnly, suggestions) }}
+{{ settingField('webTrigger', fields.webTrigger, {
+    label: 'Web trigger',
+    instructions: 'Set to true to queue a report from site traffic when one is due, or false to rely on cron alone. The default is true.',
+    placeholder: 'true',
+}, readOnly, suggestions) }}
+{{ settingField('timeout', fields.timeout, {
+    label: 'Timeout',
+    instructions: 'How long to wait for the dashboard, in seconds, from 1 to 60. The default is 10.',
+    placeholder: '10',
+}, readOnly, suggestions) }}

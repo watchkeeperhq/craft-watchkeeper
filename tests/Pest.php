@@ -110,6 +110,28 @@ function withPluginSettings(array $values, Closure $callback): mixed
     }
 }
 
+// Craft holds its project config lock until the request ends, which a test never reaches, so a later Craft process could not save.
+function releaseProjectConfigLock(): void
+{
+    (fn () => $this->_releaseLock())->call(craftApp()->getProjectConfig());
+}
+
+/**
+ * A real private key whose characters happen to fit an environment variable name, as about one key in five does.
+ */
+function keyShapedLikeAVariableName(): string
+{
+    for ($seed = 0; $seed < 1000; $seed++) {
+        $keyPair = watchkeeperhq\protocol\Keys\KeyPair::fromSeed(substr(str_repeat('k', 32) . $seed, -32));
+
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $keyPair->secretKeyBase64Url()) === 1) {
+            return $keyPair->secretKeyBase64Url();
+        }
+    }
+
+    throw new RuntimeException('No key fits a variable name.');
+}
+
 function trackingCache(): watchkeeperhq\watchkeeper\tests\Support\WriteTrackingCache
 {
     $cache = craftApp()->getCache();

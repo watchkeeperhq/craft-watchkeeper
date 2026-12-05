@@ -2,7 +2,7 @@
 
 Read-only Craft CMS plugin that reports update, licence and health status to Watchkeeper.
 
-Part of [Watchkeeper](https://watchkeeperhq.com), which tells agencies which of their Craft CMS client sites need attention. The plugin builds a short status report about the site, signs it with the site's own key and sends it to your Watchkeeper dashboard on a schedule. It changes nothing on the site, has no control panel screens and accepts no incoming requests.
+Part of [Watchkeeper](https://watchkeeperhq.com), which tells agencies which of their Craft CMS client sites need attention. The plugin builds a short status report about the site, signs it with the site's own key and sends it to your Watchkeeper dashboard on a schedule. You set it up from its settings page in the Craft control panel. It changes nothing on the site, and nothing outside the control panel can reach it.
 
 ## Requirements
 
@@ -59,9 +59,29 @@ The protocol package is required by name as well, because it has no stable relea
 php craft plugin/install watchkeeper
 ```
 
-The plugin has no database tables or migrations.
+Or install it from Settings, Plugins in the control panel. The plugin has no database tables or migrations.
 
-### 4. Create the site's key
+### 4. Set it up in the control panel
+
+As an admin, open Settings, Plugins, Watchkeeper. Until the site is connected, the page is a five-step wizard:
+
+1. **Choose your dashboard.** Watchkeeper hosted (watchkeeperhq.com) is shown but is not available yet. Choose Self-hosted and enter your dashboard's https address, such as `https://dashboard.example.com`, or an environment variable that holds it.
+2. **Generate a key.** Generate key creates the site's key pair and shows the private key once, with the line to add to `.env` or your host's environment panel, the public key and the fingerprint. The plugin stores none of it; reload the page and the key is gone. Copy the line into the site's environment before you leave the page.
+3. **Point to the private key.** Enter the name of the environment variable that holds the key, `$WATCHKEEPER_PRIVATE_KEY` by default, and save. The page then confirms the variable holds a valid key and shows its fingerprint, or says it is not set or does not hold a valid key. It never shows the value. Never paste the key itself into this field: the page stops it in the browser, and the server refuses it.
+4. **Add this site to your dashboard.** The page shows the site name, base URL, environment, public key and fingerprint, each with a copy button, exactly as the dashboard's Add site form asks for them.
+5. **Test the connection.** Save the settings, then choose Test connection. It tests the saved settings, not unsaved changes on the page. It sends one report now, in the same way as `php craft watchkeeper/push --force`, and shows `Connected.` or the reason it was not sent.
+
+Once every setting is valid, the page also shows what `watchkeeper/status` shows and the report `watchkeeper/preview` prints.
+
+The fingerprint must match the one the dashboard shows for the site. Each site needs its own key.
+
+Then add the cron line (see [step 6](#6-add-the-cron-line)).
+
+### 5. Or set it up from the command line
+
+Everything the wizard does is also available from the console and `config/watchkeeper.php`, for sites that keep their settings in code or where admin changes are turned off.
+
+Create the site's key:
 
 ```sh
 php craft watchkeeper/keygen
@@ -78,26 +98,18 @@ Fingerprint:
 <key id>
 ```
 
-The private key is printed once and stored nowhere. Run the command in a terminal whose output is not logged or recorded, never in CI, a deployment script or a shared shell session, and do not paste the private key anywhere except the site's environment. Each site needs its own key.
+The private key is printed once and stored nowhere. Run the command in a terminal whose output is not logged or recorded, never in CI, a deployment script or a shared shell session, and do not paste the private key anywhere except the site's environment.
 
-Add the site in your Watchkeeper dashboard with the public key. The fingerprint is the key id, which `status` and the plugin's log lines use to name the key.
+`keygen` always prints and checks `WATCHKEEPER_PRIVATE_KEY`, whatever variable `privateKey` names; Generate key in the control panel uses the variable `privateKey` names. `keygen` refuses when `WATCHKEEPER_PRIVATE_KEY` is already set, prints `WATCHKEEPER_PRIVATE_KEY is already set. Nothing was generated. Run with --force to generate a new key.` and exits 1. With `--force` it prints a new key and leaves the existing value unchanged; replace it yourself and give the dashboard the new public key.
 
-`keygen` refuses when `WATCHKEEPER_PRIVATE_KEY` is already set, prints `WATCHKEEPER_PRIVATE_KEY is already set. Nothing was generated. Run with --force to generate a new key.` and exits 1. With `--force` it prints a new key and leaves the existing value unchanged; replace it yourself and give the dashboard the new public key.
-
-### 5. Set the environment values
-
-Add the private key line and your dashboard's URL to the site's environment, for example in `.env`:
+Add the private key line and your dashboard's URL to the site's environment, for example in `.env`, which must stay out of version control:
 
 ```sh
 WATCHKEEPER_PRIVATE_KEY=<private key>
 WATCHKEEPER_DASHBOARD_URL=https://dashboard.example.com
 ```
 
-`.env` must stay out of version control.
-
-### 6. Create `config/watchkeeper.php`
-
-The plugin reads the private key from `WATCHKEEPER_PRIVATE_KEY` by default, but the dashboard URL has no default. Create `config/watchkeeper.php`:
+Then create `config/watchkeeper.php`:
 
 ```php
 <?php
@@ -107,9 +119,7 @@ return [
 ];
 ```
 
-See [Settings](#settings) for the other keys.
-
-### 7. Check the setup
+See [Settings](#settings) for the other keys. Check the setup:
 
 ```sh
 php craft watchkeeper/status
@@ -127,23 +137,11 @@ Last attempt: never
 Last success: never
 ```
 
-The key fingerprint above is an example, not a real key. The fingerprint must match the one the dashboard shows for the site. A setting that is missing or malformed shows as `not configured` or `invalid` with its name, for example `Dashboard host: not configured (dashboardUrl)`. Fix every such line before going on.
+The key fingerprint above is an example, not a real key. A setting that is missing or malformed shows as `not configured` or `invalid` with its name, for example `Dashboard host: not configured (dashboardUrl)`. Fix every such line before going on.
 
-To see exactly what the site will send, run:
+To see exactly what the site will send, run `php craft watchkeeper/preview`. It prints the report as JSON and sends nothing. Then send the first report with `php craft watchkeeper/push --force`. It prints `Sent.` when the dashboard accepts the report. Anything else is one line giving the reason; see [Troubleshooting](#troubleshooting).
 
-```sh
-php craft watchkeeper/preview
-```
-
-It prints the report as JSON and sends nothing. Then send the first report:
-
-```sh
-php craft watchkeeper/push --force
-```
-
-It prints `Sent.` when the dashboard accepts the report. Anything else is one line giving the reason; see [Troubleshooting](#troubleshooting).
-
-### 8. Add the cron line
+### 6. Add the cron line
 
 ```
 */15 * * * * cd /path/to/project && php craft watchkeeper/push > /dev/null
@@ -157,24 +155,40 @@ Every report is signed with the server's current time, and the dashboard rejects
 
 ## Settings
 
-Settings come only from `config/watchkeeper.php` and environment variables. The plugin has no control panel settings screen, never saves its settings, and ignores plugin settings in project config or `config/app.php`.
+Settings are Craft's standard plugin settings. An admin saves them on the plugin's settings page, and Craft's own plugin-settings save stores them in project config. `config/watchkeeper.php`, and the plugin's `settings` in `config/app.php`, override them, as for any Craft plugin: a setting they give is shown disabled on the settings page, without its value and with a note that it is set in a config file, and a save never copies it into project config. The status block on the page still shows the dashboard host, as `status` does.
+
+Values you enter are checked when you save, with the same rules the console applies, and a refused save says what to fix. A setting that names an environment variable is saved whatever the variable holds on the server you save from, since each environment sets its own; the page and `status` report a variable that is unset or holds an invalid value.
+
+When `allowAdminChanges` is `false`, the settings page is read-only and shows how to set each value in `config/watchkeeper.php` or through environment variables instead. Generate key, Test connection, the status and the preview still work for admins there.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `dashboardUrl` | none | The dashboard's base URL, such as `https://dashboard.example.com`. Must be `https` and printable ASCII, so give an international domain name in punycode. A user name or password (anything with `@` before the host) is refused, so never put credentials in the URL. Reports go to this URL with `/api/v1/reports` appended. The host must be letters, digits and hyphens in dot-separated labels, with no trailing dot, underscore or IPv6 address. A port must be 1 to 65535 without leading zeros. The path may contain only letters, digits, `-`, `.`, `_`, `~`, `/` and `%XX` escapes, with no `.` or `..` segments. These are the canonical endpoint rules of the Watchkeeper protocol, and a URL that breaks them is reported as invalid. |
-| `privateKey` | `$WATCHKEEPER_PRIVATE_KEY` | The site's private signing key, base64url. Keep it in the environment, never in a file under version control. |
+| `privateKey` | `$WATCHKEEPER_PRIVATE_KEY` | The name of the environment variable that holds the site's private signing key, written as `$NAME`. It must be an environment variable reference from every source: the settings page, `config/watchkeeper.php` and project config. A literal key is refused when you save, and from any other source it makes `status` show `invalid (privateKey)` and `push` and Test connection refuse with `bad_settings`, without ever showing or logging it. So a private key never reaches project config, a config file or version control. |
 | `pushInterval` | `3600` | Seconds between reports, from 900 (15 minutes, the cron cadence) to 86400. The dashboard rejects reports with a shorter interval. |
 | `webTrigger` | `true` | Whether site traffic may queue a report when one is due. Set it to `false` when cron runs `watchkeeper/push` and you want no work at all in web requests. |
 | `timeout` | `10` | Seconds to wait for the dashboard, and for Craft's own update check while a report is built, from 1 to 60. |
 
-Any value can be an environment reference such as `'$WATCHKEEPER_DASHBOARD_URL'` or `'${WATCHKEEPER_DASHBOARD_URL}'`. Numbers must be whole numbers; a number given as a string or environment value must be digits only. `webTrigger` accepts `true`, `false`, `1`, `0`, `on`, `off`, `yes` and `no`. An empty or unset value for `pushInterval`, `webTrigger` or `timeout` falls back to the default.
+Any other value can be a literal or an environment reference such as `'$WATCHKEEPER_DASHBOARD_URL'` or `'${WATCHKEEPER_DASHBOARD_URL}'`. A reference must be the whole value: a reference or alias inside a value, such as `https://${HOST}/base` or `@web`, is not expanded and is read as it is written, so no setting can copy another environment value into the dashboard URL or onto the page. On the settings page, each field suggests the names of the site's environment variables, never their values, and leaves out the request values the web server fills in. `privateKey` accepts only the `$NAME` form, not `${NAME}`, and refuses a name that is itself a valid key. Numbers must be whole numbers; a number given as a string or environment value must be digits only. `webTrigger` accepts `true`, `false`, `1`, `0`, `on`, `off`, `yes` and `no`. An empty or unset value for `pushInterval`, `webTrigger` or `timeout` falls back to the default.
 
 Environment variables used by the plugin:
 
 | Variable | Used by |
 |---|---|
-| `WATCHKEEPER_PRIVATE_KEY` | The default for `privateKey`; also what `keygen` checks before creating a key. |
-| `WATCHKEEPER_DASHBOARD_URL` | Only when `config/watchkeeper.php` refers to it, as in the example. Any name works. |
+| `WATCHKEEPER_PRIVATE_KEY` | The default for `privateKey`; also what `keygen` checks before creating a key. Any name works when `privateKey` names it. |
+| `WATCHKEEPER_DASHBOARD_URL` | Only when a setting refers to it, as in the example. Any name works. |
+
+## Control panel
+
+The settings page is Craft's own plugin settings screen at Settings, Plugins, Watchkeeper, so it needs an admin. Generate key and Test connection are two control panel actions:
+
+- Only admins can use them, including where `allowAdminChanges` is `false`. Anyone else gets `403`. A visitor who is not signed in is sent to the login page, or gets `403` when the request asks for JSON.
+- They accept only a `POST` with Craft's CSRF token that asks for JSON. A `GET` is refused, and so is the same action requested through the front-end `/actions/` URL.
+- They take no input. Generate key uses the variable name `privateKey` gives for the line it shows, and Test connection uses the effective settings.
+- Generate key returns the private key only in the body of its own response, sent with `Cache-Control: no-store`. It is never redirected, stored in the session or a flash message, logged or saved. If generating fails, the error says only that the key could not be generated.
+- Test connection runs the `push --force` path: the same lock, the same reason codes and lines, and the same record of the attempt and any back-off as a scheduled push. It skips only the due check and the back-off; while another push holds the lock it says `Not sent: another push is running.`, and it can run again as soon as the lock is free. It is the only request that waits on the dashboard, for at most `timeout` seconds. Opening the settings page once setup is complete builds the preview, which can wait on Craft's own update check for up to `timeout` seconds when Craft has no cached update information.
+
+The page uses Craft's own control panel components. Its script is a small asset bundle published by Craft. If you use Craft's debug toolbar, it records the raw body of every form you submit, including the settings form; the page's script stops a key pasted into the private key field before it is submitted, but keep the toolbar off on production sites.
 
 ## Commands
 
@@ -224,7 +238,7 @@ Run `php craft watchkeeper/status` first, then find the reason code in Craft's l
 
 | Reason code | Line printed by `push` | What to check |
 |---|---|---|
-| `bad_settings` | `Not sent: <setting> is not configured.` or `... is invalid.` | The named setting. `status` shows which. Nothing was sent. |
+| `bad_settings` | `Not sent: <setting> is not configured.` or `... is invalid.` | The named setting. `status` shows which. Nothing was sent. `privateKey` must be `$NAME`: `${NAME}` and a literal key are invalid. A reference inside a value, such as `https://${HOST}`, is no longer expanded. |
 | `rejected` | `Not delivered: the dashboard answered <status>.` | For `401`: the server clock (see [Server clock](#server-clock)); that the site exists in the dashboard and its key is not revoked; that the fingerprint in `status` matches the dashboard's; that `dashboardUrl` is the dashboard's own base URL, since the signature covers its host and path. The dashboard gives the same `401` for every reason and logs the reason on its side. Other statuses come from the dashboard or a proxy in front of it. |
 | `redirected` | `Not delivered: the dashboard answered <status> and redirects are not followed.` | `dashboardUrl` points at an old address or a host that redirects. Use the final https URL. |
 | `transport_failed` | `Not delivered: the dashboard could not be reached.` | DNS, firewall rules for outbound HTTPS, the TLS certificate (it is always verified), `httpProxy`, and whether `timeout` is long enough. |
@@ -247,21 +261,23 @@ Other lines `push` can print, which are not logged:
 
 ## Side effects
 
-The plugin writes nothing of its own to files, the database or project config. Its only writes are its entries in the Craft cache (`watchkeeper.lastAttempt`, `watchkeeper.lastSuccess`, `watchkeeper.failures`, the lock `watchkeeper.lock` and the queued marker `watchkeeper.queued`), the job it adds to Craft's queue when site traffic triggers a report (one row in Craft's `queue` table, and Craft caching that table's schema), and the warnings it sends to Craft's log. It also takes Craft's mutex while claiming a run, which by default is a database lock that writes nothing. Building a report can cause these effects inside Craft:
+The plugin writes nothing of its own to files, the database or project config. The one other write is Craft's own plugin-settings save, when an admin saves the settings page, which stores the settings that `config/watchkeeper.php` does not override in project config. The plugin's own writes are its entries in the Craft cache (`watchkeeper.lastAttempt`, `watchkeeper.lastSuccess`, `watchkeeper.failures`, the lock `watchkeeper.lock` and the queued marker `watchkeeper.queued`), the job it adds to Craft's queue when site traffic triggers a report (one row in Craft's `queue` table, and Craft caching that table's schema), and the warnings it sends to Craft's log. It also takes Craft's mutex while claiming a run, which by default is a database lock that writes nothing. Building a report can cause these effects inside Craft:
 
 - When Craft has no cached update information, Craft checks for updates. This sends the CMS licence key and the site's host to Craft's update server and may refresh Craft's licence data. When Craft's server issues a licence in its answer, Craft may write `config/license.key`, `.env` or project config. The plugin gives this check the `timeout` setting for connecting and for the whole request, so it cannot hang the report; a check that runs out of time counts as failed. It does this with a copy of Craft's API client that keeps any handler or middleware the site configured, and puts the original client back afterwards.
 - Craft may refresh or clear its project config cache while checking for pending project config changes.
 
+Opening the settings page builds the preview, so it can cause the same effects. Craft also publishes the page's script to its `cpresources` folder, as it does for every control panel page.
+
 ## Security model
 
-- The plugin runs no shell commands or `eval`, calls no `unserialize`, and writes no files, database rows, settings or project config beyond the side effects listed above. It never installs updates.
-- It registers no URL rules, control panel pages or web controllers, so it adds no endpoint to the site.
+- The plugin runs no shell commands or `eval`, calls no `unserialize`, and writes no files, database rows, settings or project config beyond the side effects listed above. Settings reach project config only through Craft's own plugin-settings save, triggered by an admin, and a private key never does. It never installs updates.
+- It registers no URL rules and no front-end or site routes. Its only web controller serves the two control panel actions, for admins only, by `POST` with CSRF (see [Control panel](#control-panel)). Nothing outside the control panel, including your dashboard, can reach the plugin.
 - Its only outbound request is the signed `POST` to `dashboardUrl`, over HTTPS with the certificate verified. It acts on nothing in the response except the status code.
 - The report holds only the fields the protocol schema defines: versions, flags, counts, licence statuses and update information. It never contains entries, assets, users, email addresses, file paths, environment values, licence keys or project config. Run `preview` to see every byte that is sent.
-- The private key stays on the site and the dashboard stores only the public key. The key is never printed after `keygen`, logged, saved by the plugin or sent.
+- The private key stays on the site and the dashboard stores only the public key. The key is shown only once, by `keygen` or by Generate key, and is never logged, saved by the plugin or sent. The settings page never shows an environment variable's value.
 - The plugin requires only Craft, `ext-sodium` and the protocol package, which itself requires only PHP extensions.
 
-The test suite enforces these limits. A static test reads the plugin's source as PHP tokens and fails on shell and `eval` calls, backticks, `unserialize`, includes of computed paths, filesystem writes, Craft save, delete and set calls, project config writes, URL rules, control panel pages, web controllers and any dependency other than Craft, `ext-sodium` and the protocol package. A runtime test runs every command, the queued job and the web trigger in a fresh Craft process while recording HTTP requests, SQL statements, cache writes and file writes, and fails on anything not listed above. The report test fails on any key the protocol schema does not define.
+The test suite enforces these limits. A static test reads the plugin's source as PHP tokens and fails on shell and `eval` calls, backticks, `unserialize`, includes of computed paths, filesystem writes, Craft save, delete and set calls (only response headers are exempt), project config writes, URL rules, a control panel section, any web controller other than the onboarding one, an onboarding controller missing a guard, an anonymous action, scripts or raw output in the templates, and any dependency other than Craft, `ext-sodium` and the protocol package. A runtime test runs every command, the queued job, the web trigger, both control panel actions, the settings page and a settings save in a fresh Craft process while recording HTTP requests, SQL statements, cache writes and file writes, and fails on anything not listed above. Request tests send real requests through Craft and prove that visitors who are not signed in, non-admins, `GET`, a missing CSRF token and the front-end `/actions/` URL are refused, with `allowAdminChanges` on and off, and that a generated key never reaches the logs, the session, a flash message, project config or an error page. The report test fails on any key the protocol schema does not define.
 
 ## Uninstall
 
@@ -281,7 +297,7 @@ The test suite enforces these limits. A static test reads the plugin's source as
     composer config --unset repositories.watchkeeper-protocol
     ```
 
-5. Delete `config/watchkeeper.php` and the `WATCHKEEPER_PRIVATE_KEY` and `WATCHKEEPER_DASHBOARD_URL` lines from the environment.
+5. Delete `config/watchkeeper.php`, if you created one, and the `WATCHKEEPER_PRIVATE_KEY` and `WATCHKEEPER_DASHBOARD_URL` lines from the environment. Craft removes the saved settings from project config when it uninstalls the plugin.
 6. Revoke the site's key in the dashboard.
 
 The plugin's cache entries stay until Craft's data cache is cleared, for example with `php craft clear-caches/data`. They are harmless if left.
