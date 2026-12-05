@@ -12,6 +12,7 @@ use watchkeeperhq\protocol\Envelope\Verifier;
 use watchkeeperhq\protocol\Envelope\VerifiedRequest;
 use watchkeeperhq\protocol\Keys\KeyId;
 use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\Keys\SignatureAlgorithm;
 
 class ReceivingDashboard implements SiteKeyLookup, RequestIdStore
 {
@@ -26,7 +27,7 @@ class ReceivingDashboard implements SiteKeyLookup, RequestIdStore
 
     public function find(KeyId $keyId): ?SiteKey
     {
-        return $keyId->value === $this->siteKey->keyId()->value ? new SiteKey($this->siteKey->publicKey(), false) : null;
+        return $keyId->value === $this->siteKey->keyId()->value ? new SiteKey($this->siteKey->publicKey(), false, SignatureAlgorithm::Ed25519) : null;
     }
 
     public function remember(KeyId $keyId, string $requestId, int $ttlSeconds): bool
