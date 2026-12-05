@@ -19,18 +19,13 @@
         "php": "^8.2",
         "craftcms/cms": "^5.0",
         "ext-sodium": "*",
-        "watchkeeperhq/watchkeeper-protocol": "^0.1@dev",
+        "watchkeeperhq/watchkeeper-protocol": "^1.0",
         "psr/clock": "^1.0"
     },
     "repositories": [
         {
-            "type": "path",
-            "url": "../watchkeeper-protocol",
-            "options": {
-                "versions": {
-                    "watchkeeperhq/watchkeeper-protocol": "0.1.0"
-                }
-            }
+            "type": "vcs",
+            "url": "https://github.com/watchkeeperhq/watchkeeper-protocol.git"
         }
     ],
     "autoload": {

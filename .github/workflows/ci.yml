@@ -11,45 +11,17 @@ on:
 permissions:
   contents: read
 
+# Composer installs the private watchkeeperhq packages from GitHub with this read-only token.
+env:
+  COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.WATCHKEEPER_READ_TOKEN }}"}}'
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  siblings:
-    name: resolve sibling refs
-    runs-on: ubuntu-latest
-    outputs:
-      protocol-ref: ${{ steps.protocol.outputs.ref }}
-    steps:
-      - name: Require the WATCHKEEPER_READ_TOKEN secret
-        env:
-          TOKEN: ${{ secrets.WATCHKEEPER_READ_TOKEN }}
-        run: |
-          if [ -z "$TOKEN" ]; then
-            echo "::error title=Missing secret::Add a repository secret named WATCHKEEPER_READ_TOKEN: a fine-grained token with read access to the contents of the watchkeeperhq repos."
-            exit 1
-          fi
-      - name: Resolve the watchkeeper-protocol ref
-        id: protocol
-        env:
-          TOKEN: ${{ secrets.WATCHKEEPER_READ_TOKEN }}
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-          SIBLING: watchkeeper-protocol
-        run: |
-          status=0
-          git ls-remote --exit-code --heads "https://x-access-token:${TOKEN}@github.com/watchkeeperhq/${SIBLING}.git" "refs/heads/${BRANCH}" > /dev/null || status=$?
-          case "$status" in
-            0) ref="$BRANCH" ;;
-            2) ref=main ;;
-            *) echo "::error title=Cannot read ${SIBLING}::WATCHKEEPER_READ_TOKEN cannot read watchkeeperhq/${SIBLING}. Give the token read access to its contents."; exit 1 ;;
-          esac
-          echo "Using ${SIBLING}@${ref}"
-          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
-
   check:
     name: check (PHP ${{ matrix.php }}, ${{ matrix.dependencies }})
-    needs: siblings
     runs-on: ubuntu-latest
     env:
       DB_HOST: 127.0.0.1
@@ -80,13 +52,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: craft-watchkeeper
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: watchkeeperhq/watchkeeper-protocol
-          ref: ${{ needs.siblings.outputs.protocol-ref }}
-          token: ${{ secrets.WATCHKEEPER_READ_TOKEN }}
-          path: watchkeeper-protocol
-          persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
@@ -98,7 +63,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ matrix.dependencies }}-${{ hashFiles('craft-watchkeeper/composer.json', 'craft-watchkeeper/composer.lock', 'watchkeeper-protocol/composer.json') }}
+          key: composer-${{ runner.os }}-php${{ matrix.php }}-${{ matrix.dependencies }}-${{ hashFiles('craft-watchkeeper/composer.json', 'craft-watchkeeper/composer.lock') }}
           restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-${{ matrix.dependencies }}-
       - name: Install lowest dependencies
         if: matrix.dependencies == 'lowest'
@@ -125,7 +90,7 @@ jobs:
 
   report-scheduled-failure:
     name: open an issue when the daily Craft check fails
-    needs: [siblings, check]
+    needs: [check]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
