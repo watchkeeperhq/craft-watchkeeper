@@ -6,7 +6,7 @@ parameters:
         - tests
     excludePaths:
         analyse:
-            - tests/_craft/storage
+            - tests/_craft/storage (?)
     scanFiles:
         - vendor/yiisoft/yii2/Yii.php
         - vendor/craftcms/cms/src/Craft.php
