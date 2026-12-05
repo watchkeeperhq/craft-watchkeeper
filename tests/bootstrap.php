@@ -101,6 +101,31 @@ if (! $app->getIsInstalled(true)) {
     }
 }
 
+// A database installed under an older Craft answers every web request with 503 until Craft's migrations run.
+if ($app->getUpdates()->getIsCraftUpdatePending() && $app->runAction('up', ['interactive' => false]) !== 0) {
+    fwrite(STDERR, "Craft migrations failed. Drop the $database database and run again.\n");
+
+    exit(1);
+}
+
+// The installer leaves a field version without Craft's current prefix, so a site's first request writes a new one to
+// the info table. Settle it here, so the read-only proofs measure the agent and not Craft's one-time setup.
+if ($app->getFields()->getFieldVersion() === null) {
+    $app->getFields()->updateFieldVersion();
+}
+
+// Craft picks its mutex backend when the component is first built, and before installation that is a NullMutex that
+// never blocks. Rebuild it now that Craft is installed, as on a real site, so the claim tests use database locks.
+$app->set('mutex', $app->getComponents()['mutex']);
+
+// Yii writes a table's structure to the schema cache the first time a process reads it, and Craft 5.12's queries read
+// more tables. Whether that lands inside a measured step depended on test order, so read every table once up front.
+$app->getDb()->getSchema()->getTableSchemas();
+
+// Craft creates its compiled templates folder on a site's first page render. Create it here too, so whichever proof
+// renders first does not see that one-time folder.
+$app->getPath()->getCompiledTemplatesPath();
+
 if (! $app->getPlugins()->isPluginInstalled('watchkeeper')) {
     $app->getPlugins()->installPlugin('watchkeeper');
 
