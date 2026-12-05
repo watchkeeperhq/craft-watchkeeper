@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Keys\KeyId;
+use watchkeeperhq\protocol\keys\KeyId;
 use watchkeeperhq\watchkeeper\services\Keygen;
 use watchkeeperhq\watchkeeper\services\CommandResult;
 

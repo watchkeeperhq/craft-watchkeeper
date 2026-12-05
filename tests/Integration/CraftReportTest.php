@@ -5,7 +5,7 @@ declare(strict_types=1);
 use craft\models\UpdateRelease;
 use craft\services\ProjectConfig;
 use craft\services\Updates;
-use watchkeeperhq\protocol\Schema\ReportValidator;
+use watchkeeperhq\protocol\schema\ReportValidator;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\CraftAdapter;
 use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;

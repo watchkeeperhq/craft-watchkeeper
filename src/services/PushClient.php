@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
+use Psr\Clock\ClockInterface;
 use Throwable;
-use watchkeeperhq\protocol\Contracts\Clock;
-use watchkeeperhq\protocol\Contracts\RequestIdGenerator;
-use watchkeeperhq\protocol\Envelope\Endpoint;
-use watchkeeperhq\protocol\Envelope\Signer;
-use watchkeeperhq\protocol\Envelope\Transport;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\contracts\RequestIdGenerator;
+use watchkeeperhq\protocol\envelope\Endpoint;
+use watchkeeperhq\protocol\envelope\Signer;
+use watchkeeperhq\protocol\envelope\Transport;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\AgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
@@ -20,7 +20,7 @@ class PushClient
     public function __construct(
         private readonly AgentAdapter $agent,
         private readonly ReportEncoder $encoder,
-        private readonly Clock $clock,
+        private readonly ClockInterface $clock,
         private readonly RequestIdGenerator $requestIds,
         private readonly HttpTransport $transport,
         private readonly AgentLog $log,

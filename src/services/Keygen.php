@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 
 class Keygen
 {

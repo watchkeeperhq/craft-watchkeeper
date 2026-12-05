@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\StatusReport;
 use watchkeeperhq\watchkeeper\tests\Support\FakeAgentAdapter;
 use watchkeeperhq\watchkeeper\tests\Support\FakePushState;

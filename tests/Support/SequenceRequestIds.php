@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\tests\Support;
 
-use watchkeeperhq\protocol\Contracts\RequestIdGenerator;
+use watchkeeperhq\protocol\contracts\RequestIdGenerator;
 
 class SequenceRequestIds implements RequestIdGenerator
 {

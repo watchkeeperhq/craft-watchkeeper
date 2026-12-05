@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\adapters;
 
-use watchkeeperhq\protocol\Schema\PackageType;
+use watchkeeperhq\protocol\schema\PackageType;
 
 class PackageUpdate
 {

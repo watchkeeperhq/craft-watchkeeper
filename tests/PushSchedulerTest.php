@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Envelope\Headers;
-use watchkeeperhq\protocol\Envelope\RandomRequestIdGenerator;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\envelope\Headers;
+use watchkeeperhq\protocol\envelope\RandomRequestIdGenerator;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\PushClaim;
 use watchkeeperhq\watchkeeper\services\PushClient;
 use watchkeeperhq\watchkeeper\services\PushGate;

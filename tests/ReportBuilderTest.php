@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Envelope\RejectedRequest;
-use watchkeeperhq\protocol\Schema\PackageType;
-use watchkeeperhq\protocol\Schema\ReportValidator;
+use watchkeeperhq\protocol\envelope\RejectedRequest;
+use watchkeeperhq\protocol\schema\PackageType;
+use watchkeeperhq\protocol\schema\ReportValidator;
 use watchkeeperhq\watchkeeper\adapters\InstalledPlugin;
 use watchkeeperhq\watchkeeper\adapters\PackageUpdate;
 use watchkeeperhq\watchkeeper\tests\Support\FakeSite;

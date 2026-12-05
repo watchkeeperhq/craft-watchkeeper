@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\adapters;
 
-use watchkeeperhq\protocol\Envelope\RandomRequestIdGenerator;
+use watchkeeperhq\protocol\envelope\RandomRequestIdGenerator;
 use watchkeeperhq\watchkeeper\services\PushClient;
 use watchkeeperhq\watchkeeper\services\PushGate;
 use watchkeeperhq\watchkeeper\services\PushScheduler;

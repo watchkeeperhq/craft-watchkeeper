@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\tests\Support;
 
-use watchkeeperhq\protocol\Contracts\Clock;
-use watchkeeperhq\protocol\Contracts\RequestIdStore;
-use watchkeeperhq\protocol\Keys\SiteKey;
-use watchkeeperhq\protocol\Contracts\SiteKeyLookup;
-use watchkeeperhq\protocol\Envelope\Verifier;
-use watchkeeperhq\protocol\Envelope\VerifiedRequest;
-use watchkeeperhq\protocol\Keys\KeyId;
-use watchkeeperhq\protocol\Keys\KeyPair;
-use watchkeeperhq\protocol\Keys\SignatureAlgorithm;
+use Psr\Clock\ClockInterface;
+use watchkeeperhq\protocol\contracts\RequestIdStore;
+use watchkeeperhq\protocol\keys\SiteKey;
+use watchkeeperhq\protocol\contracts\SiteKeyLookup;
+use watchkeeperhq\protocol\envelope\Verifier;
+use watchkeeperhq\protocol\envelope\VerifiedRequest;
+use watchkeeperhq\protocol\keys\KeyId;
+use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\protocol\keys\SignatureAlgorithm;
 
 class ReceivingDashboard implements SiteKeyLookup, RequestIdStore
 {
@@ -21,7 +21,7 @@ class ReceivingDashboard implements SiteKeyLookup, RequestIdStore
 
     public function __construct(
         private readonly KeyPair $siteKey,
-        private readonly Clock $clock,
+        private readonly ClockInterface $clock,
     ) {
     }
 

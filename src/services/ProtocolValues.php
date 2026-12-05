@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
-use watchkeeperhq\protocol\Schema\Environment;
-use watchkeeperhq\protocol\Schema\Limits;
-use watchkeeperhq\protocol\Schema\Patterns;
+use watchkeeperhq\protocol\schema\Environment;
+use watchkeeperhq\protocol\schema\Limits;
+use watchkeeperhq\protocol\schema\Patterns;
 
 class ProtocolValues
 {

@@ -269,7 +269,7 @@ const URL_RULE_NAMES = [
     'controllernamespace',
 ];
 
-const DEPENDENCY_ALLOWLIST = ['php', 'ext-sodium', 'craftcms/cms', 'watchkeeperhq/watchkeeper-protocol'];
+const DEPENDENCY_ALLOWLIST = ['php', 'ext-sodium', 'craftcms/cms', 'psr/clock', 'watchkeeperhq/watchkeeper-protocol'];
 
 /*
  * AD-4's side effects: the push state and gate adapters write the agent's own cache entries.
@@ -657,7 +657,8 @@ function protocolDependencyViolations(array $require): array
 {
     return array_values(array_filter(
         array_keys($require),
-        fn (string $package): bool => $package !== 'php' && ! str_starts_with($package, 'ext-'),
+        // PSR-20 is an interface-only package that the owner allowed on 5 December 2026; nothing else may come in.
+        fn (string $package): bool => ! in_array($package, ['php', 'psr/clock'], true) && ! str_starts_with($package, 'ext-'),
     ));
 }
 
@@ -864,7 +865,7 @@ it('rejects controllers in Craft\'s web namespace (CAP-11, AD-5)', function(stri
     'class constant' => ['adapters/A.php', '$a = PushController::class;', []],
 ]);
 
-it('allows only Craft, sodium and the protocol package as dependencies (CAP-11, AD-5)', function() {
+it('allows only Craft, sodium, PSR-20 and the protocol package as dependencies (CAP-11, AD-5)', function() {
     expect(dependencyViolations(requiredPackages(__DIR__ . '/../composer.json')))->toBe([])
         ->and(protocolDependencyViolations(requiredPackages(__DIR__ . '/../vendor/watchkeeperhq/watchkeeper-protocol/composer.json')))->toBe([])
     ;
@@ -875,7 +876,9 @@ it('rejects a dependency off the allowlist', function(string $package) {
 })->with(['guzzlehttp/guzzle', 'ext-curl', 'symfony/process', 'craftcms/cms-extra']);
 
 it('accepts every package on the allowlist', function() {
-    expect(dependencyViolations(['php' => '^8.2', 'ext-sodium' => '*', 'craftcms/cms' => '^5.0', 'watchkeeperhq/watchkeeper-protocol' => '*']))->toBe([]);
+    expect(dependencyViolations(['php' => '^8.2', 'ext-sodium' => '*', 'craftcms/cms' => '^5.0', 'psr/clock' => '^1.0', 'watchkeeperhq/watchkeeper-protocol' => '*']))->toBe([])
+        ->and(protocolDependencyViolations(['php' => '^8.2', 'ext-json' => '*', 'psr/clock' => '^1.0']))->toBe([])
+    ;
 });
 
 it('rejects a protocol package that would bring in a library', function() {

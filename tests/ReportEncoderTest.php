@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Schema\ReportValidator;
+use watchkeeperhq\protocol\schema\ReportValidator;
 use watchkeeperhq\watchkeeper\services\ReportEncoder;
 use watchkeeperhq\watchkeeper\tests\Support\FakeSite;
 use watchkeeperhq\watchkeeper\tests\Support\Fixtures;

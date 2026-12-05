@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;
 use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
 use watchkeeperhq\watchkeeper\services\PrivateKeyReference;

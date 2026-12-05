@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
+use Psr\Clock\ClockInterface;
 use Throwable;
-use watchkeeperhq\protocol\Contracts\Clock;
-use watchkeeperhq\protocol\Contracts\RequestIdGenerator;
-use watchkeeperhq\protocol\Schema\Limits;
+use watchkeeperhq\protocol\contracts\RequestIdGenerator;
+use watchkeeperhq\protocol\schema\Limits;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\ClaimMutex;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;
@@ -26,7 +26,7 @@ class PushGate
         private readonly PushGateStore $store,
         private readonly ClaimMutex $mutex,
         private readonly PushStateWriter $state,
-        private readonly Clock $clock,
+        private readonly ClockInterface $clock,
         private readonly RequestIdGenerator $tokens,
         private readonly AgentLog $log,
     ) {
@@ -50,7 +50,7 @@ class PushGate
     {
         $dueAt = self::dueAt($this->store->schedule(), $pushInterval);
 
-        return $dueAt === null || $this->clock->now() >= $dueAt;
+        return $dueAt === null || $this->clock->now()->getTimestamp() >= $dueAt;
     }
 
     public function mayQueue(int $pushInterval): bool
@@ -115,7 +115,7 @@ class PushGate
 
     private function claimWhileHeld(int $pushInterval, int $timeout, bool $force): PushClaim|PushResult
     {
-        $now = $this->clock->now();
+        $now = $this->clock->now()->getTimestamp();
         $schedule = $this->store->schedule();
         $dueAt = self::dueAt($schedule, $pushInterval);
 
@@ -149,7 +149,7 @@ class PushGate
                 return true;
             }
 
-            $this->state->recordSuccess($this->clock->now());
+            $this->state->recordSuccess($this->clock->now()->getTimestamp());
 
             if ($claim->failures > 0) {
                 $this->store->recordFailures(0);

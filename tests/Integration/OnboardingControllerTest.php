@@ -5,7 +5,7 @@ declare(strict_types=1);
 use craft\services\ProjectConfig;
 use craft\services\Updates;
 use craft\web\Response;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\adapters\SettingsPage;

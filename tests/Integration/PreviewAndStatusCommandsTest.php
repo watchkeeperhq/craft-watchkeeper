@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use craft\services\ProjectConfig;
 use craft\services\Updates;
-use watchkeeperhq\protocol\Keys\KeyPair;
-use watchkeeperhq\protocol\Schema\ReportValidator;
+use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\protocol\schema\ReportValidator;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
 use watchkeeperhq\watchkeeper\console\controllers\PreviewController;

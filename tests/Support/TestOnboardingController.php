@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\tests\Support;
 
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\controllers\OnboardingController;
 

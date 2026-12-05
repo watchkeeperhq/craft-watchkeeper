@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\SettingMessages;
 
 const SAVED_SETTINGS_PATH = 'plugins.watchkeeper.settings';
@@ -39,6 +39,9 @@ function saveSettings(array $posted, ?string $configFile = null): array
             $projectConfig->set(SAVED_SETTINGS_PATH, $before);
         }
 
+        // Restoring leaves Craft's working config ahead of the project config files. Its next pending check reports
+        // that once and reloads, so check here and let the next test start from settled config.
+        $projectConfig->areChangesPending(null, true);
         releaseProjectConfigLock();
     }
 }

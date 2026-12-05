@@ -19,7 +19,8 @@
         "php": "^8.2",
         "craftcms/cms": "^5.0",
         "ext-sodium": "*",
-        "watchkeeperhq/watchkeeper-protocol": "^0.1@dev"
+        "watchkeeperhq/watchkeeper-protocol": "^0.1@dev",
+        "psr/clock": "^1.0"
     },
     "repositories": [
         {
@@ -56,12 +57,11 @@
         "test": "pest --order-by=random",
         "test:coverage": "pest --order-by=random --coverage --min=100",
         "mutate": "pest --mutate",
-        "audit": "composer audit",
         "check": [
             "@lint",
             "@analyse",
             "@test:coverage",
-            "@audit"
+            "@composer audit"
         ]
     },
     "config": {

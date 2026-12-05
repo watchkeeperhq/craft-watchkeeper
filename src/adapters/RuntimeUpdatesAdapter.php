@@ -13,7 +13,7 @@ use GuzzleHttp\RequestOptions;
 use ReflectionClass;
 use ReflectionProperty;
 use Throwable;
-use watchkeeperhq\protocol\Schema\PackageType;
+use watchkeeperhq\protocol\schema\PackageType;
 
 class RuntimeUpdatesAdapter implements UpdatesAdapter
 {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace watchkeeperhq\watchkeeper\tests\Support;
 
 use RuntimeException;
-use watchkeeperhq\protocol\Schema\PackageType;
+use watchkeeperhq\protocol\schema\PackageType;
 use watchkeeperhq\watchkeeper\adapters\InstalledPlugin;
 use watchkeeperhq\watchkeeper\adapters\PackageUpdate;
 use watchkeeperhq\watchkeeper\services\ReportBuilder;

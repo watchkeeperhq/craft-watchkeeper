@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use craft\base\Model;
 use craft\services\Plugins;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\CachePushStateReader;
 use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;

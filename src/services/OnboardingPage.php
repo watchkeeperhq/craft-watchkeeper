@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
-use watchkeeperhq\protocol\Keys\KeyPair;
-use watchkeeperhq\protocol\Schema\Environment;
+use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\protocol\schema\Environment;
 use watchkeeperhq\watchkeeper\adapters\AgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\CraftAdapter;
 use watchkeeperhq\watchkeeper\adapters\OnboardingSources;

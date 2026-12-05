@@ -11,7 +11,7 @@ use craft\web\Request;
 use craft\web\Response;
 use RuntimeException;
 use Throwable;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\Plugin;
 

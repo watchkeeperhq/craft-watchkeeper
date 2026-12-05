@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Envelope\RandomRequestIdGenerator;
-use watchkeeperhq\protocol\Contracts\RequestIdGenerator;
-use watchkeeperhq\protocol\Envelope\Headers;
-use watchkeeperhq\protocol\Envelope\RejectedRequest;
-use watchkeeperhq\protocol\Envelope\RejectionReason;
-use watchkeeperhq\protocol\Envelope\Transport;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\envelope\RandomRequestIdGenerator;
+use watchkeeperhq\protocol\contracts\RequestIdGenerator;
+use watchkeeperhq\protocol\envelope\Headers;
+use watchkeeperhq\protocol\envelope\RejectedRequest;
+use watchkeeperhq\protocol\envelope\RejectionReason;
+use watchkeeperhq\protocol\envelope\Transport;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\Preview;
 use watchkeeperhq\watchkeeper\services\PushClient;
 use watchkeeperhq\watchkeeper\services\PushOutcome;

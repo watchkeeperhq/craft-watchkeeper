@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\Preview;
 use watchkeeperhq\watchkeeper\services\ReportEncoder;
 use watchkeeperhq\watchkeeper\tests\Support\FakeAgentAdapter;

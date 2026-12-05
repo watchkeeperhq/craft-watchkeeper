@@ -122,7 +122,7 @@ function releaseProjectConfigLock(): void
 function keyShapedLikeAVariableName(): string
 {
     for ($seed = 0; $seed < 1000; $seed++) {
-        $keyPair = watchkeeperhq\protocol\Keys\KeyPair::fromSeed(substr(str_repeat('k', 32) . $seed, -32));
+        $keyPair = watchkeeperhq\protocol\keys\KeyPair::fromSeed(substr(str_repeat('k', 32) . $seed, -32));
 
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $keyPair->secretKeyBase64Url()) === 1) {
             return $keyPair->secretKeyBase64Url();
@@ -257,7 +257,7 @@ function lastJsonLine(string $stdout): array
 function keysOutsideSchema(string $body, int $signedTimestamp): array
 {
     $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-    $validated = (new watchkeeperhq\protocol\Schema\ReportValidator())->validate($body, $signedTimestamp)->report->toArray();
+    $validated = (new watchkeeperhq\protocol\schema\ReportValidator())->validate($body, $signedTimestamp)->report->toArray();
 
     return array_values(array_diff(keyPaths(is_array($decoded) ? $decoded : []), keyPaths($validated)));
 }

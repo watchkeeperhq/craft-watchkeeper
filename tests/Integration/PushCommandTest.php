@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use craft\services\ProjectConfig;
 use craft\services\Updates;
-use watchkeeperhq\protocol\Envelope\Headers;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\envelope\Headers;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;

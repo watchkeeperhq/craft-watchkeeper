@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
-use watchkeeperhq\protocol\Contracts\Clock;
+use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 
-class SystemClock implements Clock
+class SystemClock implements ClockInterface
 {
-    public function now(): int
+    public function now(): DateTimeImmutable
     {
-        return time();
+        return new DateTimeImmutable();
     }
 }

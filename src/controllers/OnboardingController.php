@@ -6,7 +6,7 @@ namespace watchkeeperhq\watchkeeper\controllers;
 
 use craft\web\Controller;
 use Throwable;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\adapters\RuntimeOnboardingSources;

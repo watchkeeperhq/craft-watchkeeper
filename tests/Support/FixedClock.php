@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\tests\Support;
 
-use watchkeeperhq\protocol\Contracts\Clock;
+use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 
-class FixedClock implements Clock
+class FixedClock implements ClockInterface
 {
     public function __construct(
         public int $now,
     ) {
     }
 
-    public function now(): int
+    public function now(): DateTimeImmutable
     {
-        return $this->now;
+        return (new DateTimeImmutable())->setTimestamp($this->now);
     }
 }

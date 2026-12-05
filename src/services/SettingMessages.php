@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace watchkeeperhq\watchkeeper\services;
 
 use SensitiveParameter;
-use watchkeeperhq\protocol\Schema\Limits;
+use watchkeeperhq\protocol\schema\Limits;
 use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;
 use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
 

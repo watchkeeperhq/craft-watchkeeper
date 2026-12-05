@@ -6,7 +6,7 @@ namespace watchkeeperhq\watchkeeper\services;
 
 use InvalidArgumentException;
 use SensitiveParameter;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 
 class PrivateKeyReference
 {

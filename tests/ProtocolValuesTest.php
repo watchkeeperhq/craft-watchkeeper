@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use watchkeeperhq\protocol\Schema\Patterns;
+use watchkeeperhq\protocol\schema\Patterns;
 use watchkeeperhq\watchkeeper\services\ProtocolValues;
 
 it('rejects a matching value longer than the protocol string limit', function() {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use craft\services\Updates;
 use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
-use watchkeeperhq\protocol\Keys\KeyPair;
+use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\SettingsPage;
 use watchkeeperhq\watchkeeper\assets\OnboardingAsset;
 use watchkeeperhq\watchkeeper\Plugin;

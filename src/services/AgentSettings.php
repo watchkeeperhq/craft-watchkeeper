@@ -6,10 +6,10 @@ namespace watchkeeperhq\watchkeeper\services;
 
 use InvalidArgumentException;
 use SensitiveParameter;
-use watchkeeperhq\protocol\Envelope\Endpoint;
-use watchkeeperhq\protocol\Envelope\InvalidEndpoint;
-use watchkeeperhq\protocol\Keys\KeyPair;
-use watchkeeperhq\protocol\Schema\Limits;
+use watchkeeperhq\protocol\envelope\Endpoint;
+use watchkeeperhq\protocol\envelope\InvalidEndpoint;
+use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\protocol\schema\Limits;
 use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;
 
 class AgentSettings

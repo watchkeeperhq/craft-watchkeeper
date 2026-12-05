@@ -4,23 +4,20 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\services;
 
+use Psr\Clock\ClockInterface;
 use Throwable;
-use watchkeeperhq\protocol\Contracts\Clock;
-use watchkeeperhq\protocol\Schema\ConfigInfo;
-use watchkeeperhq\protocol\Schema\CraftInfo;
-use watchkeeperhq\protocol\Schema\Edition;
-use watchkeeperhq\protocol\Schema\HealthInfo;
-use watchkeeperhq\protocol\Schema\LicenceStatus;
-use watchkeeperhq\protocol\Schema\Limits;
-use watchkeeperhq\protocol\Schema\PackageType;
-use watchkeeperhq\protocol\Schema\Patterns;
-use watchkeeperhq\protocol\Schema\PhpInfo;
-use watchkeeperhq\protocol\Schema\PluginInfo;
-use watchkeeperhq\protocol\Schema\ReportValidator;
-use watchkeeperhq\protocol\Schema\UpdatePackage;
-use watchkeeperhq\protocol\Schema\UpdatesInfo;
-use watchkeeperhq\protocol\Schema\UpdateStatus;
-use watchkeeperhq\protocol\Schema\ValidatedReport;
+use watchkeeperhq\protocol\schema\Edition;
+use watchkeeperhq\protocol\schema\LicenceStatus;
+use watchkeeperhq\protocol\schema\Limits;
+use watchkeeperhq\protocol\schema\PackageType;
+use watchkeeperhq\protocol\schema\Patterns;
+use watchkeeperhq\protocol\schema\PluginBuilder;
+use watchkeeperhq\protocol\schema\PluginInfo;
+use watchkeeperhq\protocol\schema\ReportBuilder as ProtocolReport;
+use watchkeeperhq\protocol\schema\ReportValidator;
+use watchkeeperhq\protocol\schema\UpdatePackage;
+use watchkeeperhq\protocol\schema\UpdatePackageBuilder;
+use watchkeeperhq\protocol\schema\UpdateStatus;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\CraftAdapter;
 use watchkeeperhq\watchkeeper\adapters\HealthAdapter;
@@ -39,7 +36,7 @@ class ReportBuilder
         private readonly UpdatesAdapter $updates,
         private readonly PluginsAdapter $plugins,
         private readonly HealthAdapter $health,
-        private readonly Clock $clock,
+        private readonly ClockInterface $clock,
         private readonly AgentLog $log,
     ) {
     }
@@ -49,74 +46,71 @@ class ReportBuilder
      */
     public function build(int $pushInterval, string $agentVersion, int $updateCheckTimeout): array
     {
-        $now = $this->clock->now();
+        $now = $this->clock->now()->getTimestamp();
         $craftVersion = ProtocolValues::matching($this->probe('craft.version', $this->craft->version(...)), Patterns::VERSION);
         $plugins = $this->plugins();
+        $builder = new ProtocolReport(gmdate('Y-m-d\TH:i:s\Z', $now), $agentVersion, $pushInterval);
 
-        $report = (new ValidatedReport(
-            generatedAt: gmdate('Y-m-d\TH:i:s\Z', $now),
-            agentVersion: $agentVersion,
-            pushInterval: $pushInterval,
-            craft: $this->craftInfo($craftVersion),
-            php: $this->phpInfo(),
-            config: $this->configInfo(),
-            updates: $this->updatesInfo($craftVersion, $plugins, $updateCheckTimeout),
-            plugins: $plugins,
-            health: $this->healthInfo(),
-        ))->toArray();
+        $this->addCraft($builder, $craftVersion);
+        $this->addPhp($builder);
+        $this->addConfig($builder);
+        $this->addUpdates($builder, $craftVersion, $plugins, $updateCheckTimeout);
+        $builder->plugins($plugins);
+        $this->addHealth($builder);
+
+        $report = $builder->build()->toArray();
 
         (new ReportValidator())->validate(json_encode($report, JSON_THROW_ON_ERROR), $now);
 
         return $report;
     }
 
-    private function craftInfo(?string $version): CraftInfo
+    private function addCraft(ProtocolReport $report, ?string $version): void
     {
         $edition = $this->probe('craft.edition', $this->craft->editionHandle(...));
 
-        return new CraftInfo(
-            version: $version,
-            edition: $edition === null ? null : Edition::tryFrom($edition),
-            environment: ProtocolValues::environment($this->probe('craft.environment', $this->craft->environment(...))),
-            maintenanceMode: $this->probe('craft.maintenanceMode', $this->craft->maintenanceMode(...)),
-        );
+        $report->craftVersion($version)
+            ->craftEdition($edition === null ? null : Edition::tryFrom($edition))
+            ->craftEnvironment(ProtocolValues::environment($this->probe('craft.environment', $this->craft->environment(...))))
+            ->craftMaintenanceMode($this->probe('craft.maintenanceMode', $this->craft->maintenanceMode(...)))
+        ;
     }
 
-    private function phpInfo(): PhpInfo
+    private function addPhp(ProtocolReport $report): void
     {
-        return new PhpInfo(
-            version: ProtocolValues::matching($this->probe('php.version', $this->php->version(...)), Patterns::VERSION),
-            opcacheEnabled: $this->probe('php.opcacheEnabled', $this->php->opcacheEnabled(...)),
-            memoryLimit: ProtocolValues::matching($this->probe('php.memoryLimit', $this->php->memoryLimit(...)), Patterns::MEMORY_LIMIT),
-            maxExecutionTime: ProtocolValues::count($this->probe('php.maxExecutionTime', $this->php->maxExecutionTime(...))),
-        );
+        $report->phpVersion(ProtocolValues::matching($this->probe('php.version', $this->php->version(...)), Patterns::VERSION))
+            ->phpOpcacheEnabled($this->probe('php.opcacheEnabled', $this->php->opcacheEnabled(...)))
+            ->phpMemoryLimit(ProtocolValues::matching($this->probe('php.memoryLimit', $this->php->memoryLimit(...)), Patterns::MEMORY_LIMIT))
+            ->phpMaxExecutionTime(ProtocolValues::count($this->probe('php.maxExecutionTime', $this->php->maxExecutionTime(...))))
+        ;
     }
 
-    private function configInfo(): ConfigInfo
+    private function addConfig(ProtocolReport $report): void
     {
-        return new ConfigInfo(
-            devMode: $this->probe('config.devMode', $this->craft->devMode(...)),
-            allowAdminChanges: $this->probe('config.allowAdminChanges', $this->craft->allowAdminChanges(...)),
-            allowUpdates: $this->probe('config.allowUpdates', $this->craft->allowUpdates(...)),
-            securityKeySet: $this->probe('config.securityKeySet', $this->craft->securityKeySet(...)),
-            sendPoweredByHeader: $this->probe('config.sendPoweredByHeader', $this->craft->sendPoweredByHeader(...)),
-        );
+        $report->devMode($this->probe('config.devMode', $this->craft->devMode(...)))
+            ->allowAdminChanges($this->probe('config.allowAdminChanges', $this->craft->allowAdminChanges(...)))
+            ->allowUpdates($this->probe('config.allowUpdates', $this->craft->allowUpdates(...)))
+            ->securityKeySet($this->probe('config.securityKeySet', $this->craft->securityKeySet(...)))
+            ->sendPoweredByHeader($this->probe('config.sendPoweredByHeader', $this->craft->sendPoweredByHeader(...)))
+        ;
     }
 
     /**
      * @param list<PluginInfo> $plugins
      */
-    private function updatesInfo(?string $craftVersion, array $plugins, int $updateCheckTimeout): UpdatesInfo
+    private function addUpdates(ProtocolReport $report, ?string $craftVersion, array $plugins, int $updateCheckTimeout): void
     {
         $check = $this->probe('updates.check', fn (): UpdateCheck => $this->updates->updateCheck($updateCheckTimeout));
-        $migrationsPending = $this->probe('updates.migrationsPending', $this->updates->migrationsPending(...));
+        $report->migrationsPending($this->probe('updates.migrationsPending', $this->updates->migrationsPending(...)));
 
         if ($check === null) {
-            return new UpdatesInfo(null, null, null, $migrationsPending, []);
+            return;
         }
 
         if (! $check->succeeded) {
-            return new UpdatesInfo(false, null, null, $migrationsPending, []);
+            $report->updateCheckSucceeded(false);
+
+            return;
         }
 
         $available = $check->packages;
@@ -136,32 +130,29 @@ class ReportBuilder
             fn (UpdatePackage $package): bool => ProtocolValues::matching($package->handle, Patterns::HANDLE) !== null,
         ));
 
-        return new UpdatesInfo(
-            checkSucceeded: true,
-            total: count($available),
-            criticalAvailable: $this->anyCritical($allPackages),
-            migrationsPending: $migrationsPending,
-            packages: array_slice($packages, 0, Limits::MAX_LIST_COUNT),
-        );
+        $report->updateCheckSucceeded(true)
+            ->updatesTotal(count($available))
+            ->criticalUpdateAvailable($this->anyCritical($allPackages))
+            ->updatePackages(array_slice($packages, 0, Limits::MAX_LIST_COUNT))
+        ;
     }
 
     private function package(PackageUpdate $update, ?string $currentVersion): UpdatePackage
     {
         $status = UpdateStatus::tryFrom($update->status);
 
-        return new UpdatePackage(
-            type: $update->type,
-            handle: $update->handle,
-            packageName: ProtocolValues::matching($update->packageName, Patterns::PACKAGE_NAME),
-            currentVersion: $currentVersion,
-            latestVersion: ProtocolValues::matching($update->releaseVersions[0] ?? null, Patterns::VERSION),
-            releasesBehind: ProtocolValues::count(count($update->releaseVersions)),
-            critical: $this->critical($update),
-            breaking: $status === null ? null : $status === UpdateStatus::Breakpoint,
-            abandoned: $update->abandoned,
-            replacement: ProtocolValues::matching($update->replacementName, Patterns::REPLACEMENT),
-            status: $status,
-        );
+        return UpdatePackageBuilder::for($update->type, $update->handle)
+            ->packageName(ProtocolValues::matching($update->packageName, Patterns::PACKAGE_NAME))
+            ->currentVersion($currentVersion)
+            ->latestVersion(ProtocolValues::matching($update->releaseVersions[0] ?? null, Patterns::VERSION))
+            ->releasesBehind(ProtocolValues::count(count($update->releaseVersions)))
+            ->critical($this->critical($update))
+            ->breaking($status === null ? null : $status === UpdateStatus::Breakpoint)
+            ->abandoned($update->abandoned)
+            ->replacement(ProtocolValues::matching($update->replacementName, Patterns::REPLACEMENT))
+            ->status($status)
+            ->build()
+        ;
     }
 
     private function critical(PackageUpdate $update): ?bool
@@ -198,25 +189,23 @@ class ReportBuilder
         ));
 
         return array_map(
-            fn (InstalledPlugin $plugin): PluginInfo => new PluginInfo(
-                handle: $plugin->handle,
-                packageName: ProtocolValues::matching($plugin->packageName, Patterns::PACKAGE_NAME),
-                version: ProtocolValues::matching($plugin->version, Patterns::VERSION),
-                enabled: $plugin->enabled,
-                licenceStatus: $plugin->licenseKeyStatus === null ? null : LicenceStatus::tryFrom($plugin->licenseKeyStatus),
-            ),
+            fn (InstalledPlugin $plugin): PluginInfo => PluginBuilder::for($plugin->handle)
+                ->packageName(ProtocolValues::matching($plugin->packageName, Patterns::PACKAGE_NAME))
+                ->version(ProtocolValues::matching($plugin->version, Patterns::VERSION))
+                ->enabled($plugin->enabled)
+                ->licenceStatus($plugin->licenseKeyStatus === null ? null : LicenceStatus::tryFrom($plugin->licenseKeyStatus))
+                ->build(),
             array_slice($installed, 0, Limits::MAX_LIST_COUNT),
         );
     }
 
-    private function healthInfo(): HealthInfo
+    private function addHealth(ProtocolReport $report): void
     {
-        return new HealthInfo(
-            queueTotalJobs: ProtocolValues::count($this->probe('health.queueTotalJobs', $this->health->queueTotalJobs(...))),
-            queueFailedJobs: ProtocolValues::count($this->probe('health.queueFailedJobs', $this->health->queueFailedJobs(...))),
-            deprecationWarnings: ProtocolValues::count($this->probe('health.deprecationWarnings', $this->health->deprecationWarnings(...))),
-            pendingProjectConfigChanges: $this->probe('health.pendingProjectConfigChanges', $this->health->pendingProjectConfigChanges(...)),
-        );
+        $report->queueTotalJobs(ProtocolValues::count($this->probe('health.queueTotalJobs', $this->health->queueTotalJobs(...))))
+            ->queueFailedJobs(ProtocolValues::count($this->probe('health.queueFailedJobs', $this->health->queueFailedJobs(...))))
+            ->deprecationWarnings(ProtocolValues::count($this->probe('health.deprecationWarnings', $this->health->deprecationWarnings(...))))
+            ->pendingProjectConfigChanges($this->probe('health.pendingProjectConfigChanges', $this->health->pendingProjectConfigChanges(...)))
+        ;
     }
 
     /**
