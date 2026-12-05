@@ -106,7 +106,14 @@ jobs:
       - name: Install highest dependencies
         if: matrix.dependencies == 'highest'
         run: composer update --no-interaction --prefer-dist
-      - run: composer check
+      - name: Lint, analyse, test with coverage and audit
+        if: matrix.dependencies == 'highest'
+        run: composer check
+      # Craft 5.0's old type stubs and published advisories are not ours to fix, so the lowest versions prove the
+      # agent still works on them and leave static analysis, the coverage threshold and the audit to the highest.
+      - name: Lint and test
+        if: matrix.dependencies == 'lowest'
+        run: composer lint && composer test
       - name: Record the Craft version tested
         if: always() && matrix.dependencies == 'highest'
         run: echo "Tested with craftcms/cms $(composer show craftcms/cms --format=json | jq -r '.versions[0]') on PHP ${{ matrix.php }}" >> "$GITHUB_STEP_SUMMARY"
