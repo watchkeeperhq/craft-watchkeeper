@@ -76,8 +76,8 @@ return [
     {% if keyCheck.found %}
         <p class="light">A key is already set. Generating a new one does not change it.</p>
     {% endif %}
-    <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/generate-key">Generate key</button>
-    <p data-watchkeeper-message hidden></p>
+    <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/generate-key" aria-describedby="watchkeeper-generate-message">Generate key</button>
+    <div id="watchkeeper-generate-message" role="status" data-watchkeeper-message></div>
     <div data-watchkeeper-result hidden>
         {{ forms.copytextField({
             label: 'Private key',
@@ -144,8 +144,8 @@ return [
 <h3>Step 5 of 5: Test the connection</h3>
 <div data-watchkeeper-section>
     <p>Save your settings first. Test connection sends one report now, in the same way as <code>php craft watchkeeper/push --force</code>.</p>
-    <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/test-connection">Test connection</button>
-    <p data-watchkeeper-message hidden></p>
+    <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/test-connection" aria-describedby="watchkeeper-test-message">Test connection</button>
+    <div id="watchkeeper-test-message" role="status" data-watchkeeper-message></div>
 </div>
 
 <hr>

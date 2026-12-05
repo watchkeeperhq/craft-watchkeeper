@@ -535,6 +535,20 @@ it('queues with other settings broken, so the job logs them on the back-off sche
     expect($push->queue->pushed)->toBe(1);
 });
 
+it('reads only the web trigger and push interval on a web request, never the key or the dashboard URL', function(?string $pushInterval, int $queuedSeconds) {
+    $push = new ScheduleHarness();
+    $push->agent->privateKey = 'not-a-key';
+    $push->agent->dashboardUrl = 'http://not valid';
+    $push->agent->pushInterval = $pushInterval;
+
+    $push->trigger()->fire();
+
+    expect($push->queue->pushed)->toBe(1)
+        ->and($push->store->queuedSeconds)->toBe($queuedSeconds)
+        ->and((string) file_get_contents(dirname(__DIR__) . '/src/services/WebTrigger.php'))->not->toContain('AgentSettings::from(')
+    ;
+})->with(['set' => ['7200', 7200], 'invalid, so the default' => ['60', SCHEDULE_INTERVAL]]);
+
 it('never throws into the web request and logs one reason when the trigger fails', function(Closure $arrange, array $calls) {
     $push = new ScheduleHarness();
     $arrange($push);

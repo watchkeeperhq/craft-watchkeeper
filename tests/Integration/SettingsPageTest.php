@@ -89,6 +89,18 @@ it('starts the onboarding wizard on a fresh install, with the hosted dashboard s
     ;
 });
 
+it('announces each action result in a live region its button points to', function() {
+    $page = renderedPage();
+
+    foreach (['generate-key' => 'watchkeeper-generate-message', 'test-connection' => 'watchkeeper-test-message'] as $action => $id) {
+        expect($page)->toContain('data-watchkeeper-action="watchkeeper/onboarding/' . $action . '" aria-describedby="' . $id . '"')
+            ->and($page)->toContain('<div id="' . $id . '" role="status" data-watchkeeper-message></div>')
+        ;
+    }
+
+    expect((string) file_get_contents(__DIR__ . '/../../src/assets/dist/onboarding.js'))->not->toContain('.disabled =');
+});
+
 it('writes copy with no dashes, exclamation marks or emoji', function() {
     $template = (string) file_get_contents(__DIR__ . '/../../src/templates/_settings.twig');
     preg_match_all("/'([^'\\\\]|\\\\.)*'/", (string) file_get_contents(__DIR__ . '/../../src/assets/dist/onboarding.js'), $strings);
@@ -264,8 +276,8 @@ it('renders the read-only page with disabled fields, env and config guidance and
     expect($variables['readOnly'] ?? null)->toBeTrue()
         ->and($html)->toContain('Admin changes are turned off in this environment')
         ->and($html)->toMatch('#<input type="text" id="settings-pushInterval" class="text fullwidth" value="3600" disabled#')
-        ->and($html)->toContain('<button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/generate-key">')
-        ->and($html)->toContain('<button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/test-connection">')
+        ->and($html)->toContain('<button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/generate-key" aria-describedby="settings-watchkeeper-generate-message">')
+        ->and($html)->toContain('<button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/test-connection" aria-describedby="settings-watchkeeper-test-message">')
         ->and($html)->not->toContain('name="settings[')
     ;
 });

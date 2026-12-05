@@ -42,6 +42,20 @@ class AgentSettings
         );
     }
 
+    // The web trigger runs on every visitor request, so it reads only these two settings: the private key is never
+    // decoded and the dashboard URL never parsed there.
+    public static function webTriggerFrom(ConfiguredSettings $configured): bool|SettingProblem
+    {
+        return self::boolean($configured->webTrigger, self::DEFAULT_WEB_TRIGGER);
+    }
+
+    public static function pushIntervalFrom(ConfiguredSettings $configured): int
+    {
+        $pushInterval = self::integer($configured->pushInterval, self::DEFAULT_PUSH_INTERVAL, Limits::MIN_PUSH_INTERVAL, Limits::MAX_PUSH_INTERVAL);
+
+        return is_int($pushInterval) ? $pushInterval : self::DEFAULT_PUSH_INTERVAL;
+    }
+
     /**
      * @return array<string, SettingProblem>
      */

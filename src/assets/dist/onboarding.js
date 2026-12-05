@@ -3,17 +3,25 @@
 
     var ACTIONS = ['watchkeeper/onboarding/generate-key', 'watchkeeper/onboarding/test-connection'];
     var FAILED = 'The request failed. Reload the page and try again.';
+    var KEY_SHOWN = 'Key generated. Copy the private key into the site environment now: it is shown once.';
     var NOT_A_VARIABLE = 'The private key must be an environment variable reference, such as $WATCHKEEPER_PRIVATE_KEY. Never enter the key itself.';
     var VARIABLE = /^\$[A-Za-z_][A-Za-z0-9_]*$/;
     // A private key is 86 characters, so a name that long is a pasted key; the server refuses it either way.
     var KEY_LENGTH = 86;
 
+    // The message is a live region that is always in the page, so screen readers announce each new text.
     function showMessage(section, text, isError) {
         var message = section.querySelector('[data-watchkeeper-message]');
 
         message.textContent = text;
         message.className = isError ? 'error' : 'success';
-        message.hidden = false;
+    }
+
+    function clearMessage(section) {
+        var message = section.querySelector('[data-watchkeeper-message]');
+
+        message.textContent = '';
+        message.className = '';
     }
 
     function clearResult(section) {
@@ -49,9 +57,11 @@
         var section = button.closest('[data-watchkeeper-section]');
         var result = section.querySelector('[data-watchkeeper-result]');
 
-        button.disabled = true;
+        // aria-disabled instead of disabled, so the focused button keeps keyboard focus while the request runs.
+        button.setAttribute('aria-disabled', 'true');
         button.classList.add('loading');
-        section.querySelector('[data-watchkeeper-message]').hidden = true;
+        section.setAttribute('aria-busy', 'true');
+        clearMessage(section);
         clearResult(section);
 
         Craft.sendActionRequest('POST', action)
@@ -71,6 +81,8 @@
 
                 if (typeof data.message === 'string') {
                     showMessage(section, data.message, data.connected !== true);
+                } else {
+                    showMessage(section, KEY_SHOWN, false);
                 }
             })
             .catch(function (error) {
@@ -78,8 +90,9 @@
                 showMessage(section, errorText(error), true);
             })
             .finally(function () {
-                button.disabled = false;
+                button.removeAttribute('aria-disabled');
                 button.classList.remove('loading');
+                section.removeAttribute('aria-busy');
             });
     }
 
@@ -89,7 +102,10 @@
 
         if (button && ACTIONS.indexOf(action) !== -1) {
             event.preventDefault();
-            run(button, action);
+
+            if (button.getAttribute('aria-disabled') !== 'true') {
+                run(button, action);
+            }
         }
     });
 
@@ -110,6 +126,9 @@
 
     // A generated key must not survive in a page the browser keeps for the back button.
     window.addEventListener('pagehide', function () {
-        document.querySelectorAll('[data-watchkeeper-section]').forEach(clearResult);
+        document.querySelectorAll('[data-watchkeeper-section]').forEach(function (section) {
+            clearResult(section);
+            clearMessage(section);
+        });
     });
 })();

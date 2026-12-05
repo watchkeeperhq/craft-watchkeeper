@@ -32,13 +32,13 @@ class WebTrigger
 
     private function queueWhenDue(): void
     {
-        $settings = AgentSettings::from($this->agent->settings());
+        $configured = $this->agent->settings();
 
-        if ($settings->webTrigger !== true) {
+        if (AgentSettings::webTriggerFrom($configured) !== true) {
             return;
         }
 
-        if (! $this->gate->mayQueue($settings->pushIntervalOrDefault())) {
+        if (! $this->gate->mayQueue(AgentSettings::pushIntervalFrom($configured))) {
             return;
         }
 
