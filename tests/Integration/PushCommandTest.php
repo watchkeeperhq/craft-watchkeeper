@@ -248,13 +248,16 @@ it('sends one signed POST of the preview body and writes only the lock, the atte
 it('shows the recorded push times in status', function() {
     runPush(loopback(), pushDashboardUrl());
     $attempt = cachedTimestamp(PushStateReader::LAST_ATTEMPT_KEY);
+    // The push records the attempt and the success at separate moments, which can fall either side of a second.
+    $success = cachedTimestamp(PushStateReader::LAST_SUCCESS_KEY);
     $status = new PushStatusController('status', loadedPlugin());
 
     $status->actionIndex();
 
     expect($attempt)->toBeInt()
+        ->and($success)->toBeInt()
         ->and($status->output)->toContain('Last attempt: ' . gmdate('Y-m-d\TH:i:s\Z', is_int($attempt) ? $attempt : 0))
-        ->and($status->output)->toContain('Last success: ' . gmdate('Y-m-d\TH:i:s\Z', is_int($attempt) ? $attempt : 0))
+        ->and($status->output)->toContain('Last success: ' . gmdate('Y-m-d\TH:i:s\Z', is_int($success) ? $success : 0))
     ;
 });
 
