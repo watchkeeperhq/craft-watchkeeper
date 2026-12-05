@@ -102,11 +102,12 @@ jobs:
           restore-keys: composer-${{ runner.os }}-php${{ matrix.php }}-${{ matrix.dependencies }}-
       - name: Install lowest dependencies
         if: matrix.dependencies == 'lowest'
-        # The lowest yiisoft/yii2-composer (2.0.9) predates Composer 2 and silently skips extracting Yii extensions, so
-        # the installer plugin alone then moves to its latest release, which installs the extensions it skipped.
+        # The lowest yiisoft/yii2-composer (2.0.9) predates Composer 2 and silently skips extracting Yii extensions.
+        # Resolve the lowest set without installing, move only that installer plugin to its latest release, then install.
         run: |
-          composer update --no-interaction --prefer-dist --prefer-lowest --prefer-stable
-          composer update yiisoft/yii2-composer --no-interaction --prefer-dist
+          composer update --no-interaction --prefer-lowest --prefer-stable --no-install
+          composer update yiisoft/yii2-composer --no-interaction --no-install
+          composer install --no-interaction --prefer-dist
       - name: Install highest dependencies
         if: matrix.dependencies == 'highest'
         run: composer update --no-interaction --prefer-dist
