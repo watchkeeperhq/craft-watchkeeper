@@ -206,7 +206,7 @@ function bootProjectConfigCacheFile(): string
 
     $file = (fn (): string => $this->getCacheFile($this->buildKey(craft\services\ProjectConfig::STORED_CACHE_KEY)))->call($cache);
 
-    return substr((string) realpath(dirname($file)) . '/' . basename($file), strlen((string) realpath(__DIR__ . '/../_craft')));
+    return substr((string) realpath(dirname($file)) . '/' . basename($file), strlen((string) realpath(__DIR__ . '/_craft')));
 }
 
 /**
