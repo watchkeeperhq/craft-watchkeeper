@@ -34,6 +34,7 @@ const DYNAMIC_FUNCTIONS = [
  * that base class and nothing else from Craft. The keygen command must read the key from the environment.
  * Craft's createSettingsModel() must return a craft\base\Model, so the settings model extends it.
  * Craft's queue runs only jobs that implement its job interface, so the push job extends craft\queue\BaseJob.
+ * Craft's dashboard shows only widgets that extend its base widget, so the status widget extends craft\base\Widget.
  * The onboarding controller extends Craft's web controller and returns its responses; the asset bundle extends Craft's
  * and depends on the control panel's own bundle.
  */
@@ -47,6 +48,7 @@ const ENTRY_POINT_ALLOWANCES = [
     'console/controllers/StatusController.php' => ['craft\console\Controller'],
     'console/controllers/PushController.php' => ['craft\console\Controller'],
     'jobs/PushJob.php' => ['craft\queue\BaseJob'],
+    'widgets/StatusWidget.php' => ['craft\base\Widget'],
 ];
 
 /**

@@ -1,0 +1,32 @@
+{% import 'watchkeeper/_macros' as wk %}
+{% set s = status %}
+
+<div class="wk-page wk-widget" data-watchkeeper-widget>
+    <div class="wk-feedback">
+        {{ wk.severity(s.severity, 20, s.title.text|t('watchkeeper', s.title.params)) }}
+        <span>
+            <strong>{{ wk.msg(s.title) }}</strong><br>
+            {% if s.lastSuccess %}
+                <span class="wk-muted">{{ 'Last report accepted {time}'|t('watchkeeper', {time: s.lastSuccess|timestamp('short', true)}) }}</span>
+            {% elseif s.summary %}
+                <span class="wk-muted">{{ wk.msg(s.summary) }}</span>
+            {% endif %}
+        </span>
+    </div>
+
+    {% if highlights %}
+        <p class="wk-muted">{{ 'From the last report'|t('watchkeeper') }}</p>
+        <ul class="wk-list">
+            {% for highlight in highlights %}
+                <li>{{ wk.severity(highlight.severity, 14) }}<span>{{ wk.msg(highlight.title) }}</span></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <p>
+        <a href="{{ url('settings/plugins/watchkeeper') }}">{{ 'Watchkeeper settings'|t('watchkeeper') }}</a>
+        {% if dashboardHome %}
+            &middot; <a href="{{ dashboardHome }}" target="_blank" rel="noopener">{{ 'Open the dashboard'|t('watchkeeper') }}<span class="visually-hidden"> {{ '(opens in a new tab)'|t('watchkeeper') }}</span></a>
+        {% endif %}
+    </p>
+</div>

@@ -6,6 +6,7 @@ namespace watchkeeperhq\watchkeeper;
 
 use craft\base\Plugin as BasePlugin;
 use watchkeeperhq\watchkeeper\adapters\SettingsPage;
+use watchkeeperhq\watchkeeper\adapters\StatusWidgetPanel;
 use watchkeeperhq\watchkeeper\adapters\WebRequests;
 use watchkeeperhq\watchkeeper\models\Settings;
 
@@ -23,6 +24,7 @@ class Plugin extends BasePlugin
         parent::init();
 
         WebRequests::fireWebTriggerAfterEach();
+        StatusWidgetPanel::register();
     }
 
     public function getSettingsResponse(): mixed
