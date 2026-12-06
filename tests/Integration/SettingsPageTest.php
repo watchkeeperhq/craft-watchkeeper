@@ -418,3 +418,20 @@ it('shows the schedule read-only with its config file example when admin changes
 it('needs a control panel request for the settings response', function() {
     SettingsPage::response(loadedPlugin(), true);
 })->throws(RuntimeException::class, 'The settings page needs a control panel request.');
+
+it('opens the step, tab or view the control panel request asks for', function() {
+    $previous = craftApp()->getRequest();
+    $request = new craft\web\Request(['cookieValidationKey' => 'test']);
+    $request->setQueryParams(['tab' => 'schedule']);
+    craftApp()->set('request', $request);
+
+    try {
+        [, $variables, $html] = settingsResponse(false, ['privateKey' => '$WK_SIGNER', 'dashboardUrl' => 'https://dashboard.example.com']);
+    } finally {
+        craftApp()->set('request', $previous);
+    }
+
+    expect($variables['selectedTab'] ?? null)->toBe('settings-tab-schedule')
+        ->and($html)->toContain('<div id="settings-tab-schedule" role="tabpanel" aria-labelledby="tab-settings-tab-schedule" class=""')
+    ;
+});
