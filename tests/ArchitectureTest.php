@@ -288,7 +288,7 @@ const READ_ONLY_ALLOWANCES = [
  * POST only, and exactly these actions.
  */
 const WEB_CONTROLLERS = [
-    'controllers/OnboardingController.php' => ['actionGenerateKey', 'actionTestConnection'],
+    'controllers/OnboardingController.php' => ['actionGenerateKey', 'actionTestConnection', 'actionSendReport'],
 ];
 
 const WEB_CONTROLLER_GUARDS = [

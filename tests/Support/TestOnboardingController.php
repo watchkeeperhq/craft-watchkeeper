@@ -28,9 +28,9 @@ class TestOnboardingController extends OnboardingController
         return $this->keyPairUnderTest === null ? parent::generateKeyPair() : ($this->keyPairUnderTest)();
     }
 
-    protected function keyBody(KeyPair $keyPair, string $variable): array
+    protected function keyBody(KeyPair $keyPair): array
     {
-        $body = parent::keyBody($keyPair, $variable);
+        $body = parent::keyBody($keyPair);
 
         if ($this->whileHoldingKey !== null) {
             ($this->whileHoldingKey)($body['privateKey']);

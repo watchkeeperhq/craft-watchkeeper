@@ -6,6 +6,7 @@ use craft\services\ProjectConfig;
 use craft\services\Updates;
 use craft\web\Response;
 use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\watchkeeper\adapters\CacheSendCooldown;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\adapters\SettingsPage;
@@ -137,20 +138,19 @@ it('generates a key pair and returns it once, in a no-store JSON body (CAP-1, AD
     expect($response instanceof Response ? $response->getHeaders()->get('Cache-Control') : null)->toBe('no-store')
         ->and($response instanceof Response ? $response->getHeaders()->get('Pragma') : null)->toBe('no-cache')
         ->and($response instanceof Response ? $response->format : null)->toBe(Response::FORMAT_JSON)
-        ->and(array_keys($body))->toBe(['privateKey', 'envLine', 'publicKey', 'fingerprint'])
-        ->and($body['envLine'])->toBe("WATCHKEEPER_PRIVATE_KEY={$privateKey}")
+        ->and(array_keys($body))->toBe(['privateKey', 'publicKey', 'fingerprint'])
         ->and($body['publicKey'])->toBe($keyPair->publicKeyBase64Url())
         ->and($body['fingerprint'])->toBe($keyPair->keyId()->value)
         ->and($privateKey)->not->toBe(onboardingSiteKey()->secretKeyBase64Url())
     ;
 });
 
-it('generates a different key each time and uses the configured variable name', function() {
+it('generates a different key each time and shows only the key, never a line naming a variable', function() {
     $first = jsonBody(onboarding('generate-key', settings: ['privateKey' => '$SITE_SIGNING_KEY']));
     $second = jsonBody(onboarding('generate-key', settings: ['privateKey' => '$SITE_SIGNING_KEY']));
 
     expect($first['privateKey'])->not->toBe($second['privateKey'])
-        ->and($first['envLine'])->toBe('SITE_SIGNING_KEY=' . (is_string($first['privateKey']) ? $first['privateKey'] : ''))
+        ->and(json_encode($first, JSON_THROW_ON_ERROR))->not->toContain('SITE_SIGNING_KEY')
     ;
 });
 
@@ -223,7 +223,7 @@ it('refuses a non-admin with 403 and runs nothing (CAP-1, AD-5)', function(strin
         ->and($ran)->toBeFalse()
         ->and(trackingCache()->writes)->toBe([])
     ;
-})->with(['generate-key', 'test-connection']);
+})->with(['generate-key', 'test-connection', 'send-report']);
 
 it('refuses GET, a request that does not ask for JSON and a request outside the control panel (AD-5)', function(string $action, string $method, bool $json, bool $cp, string $exception) {
     $transport = new RecordingTransport();
@@ -241,6 +241,9 @@ it('refuses GET, a request that does not ask for JSON and a request outside the 
     'test connection as a form post' => ['test-connection', 'POST', false, true, BadRequestHttpException::class],
     'generate key on the front end' => ['generate-key', 'POST', true, false, BadRequestHttpException::class],
     'test connection on the front end' => ['test-connection', 'POST', true, false, BadRequestHttpException::class],
+    'send report by GET' => ['send-report', 'GET', true, true, MethodNotAllowedHttpException::class],
+    'send report as a form post' => ['send-report', 'POST', false, true, BadRequestHttpException::class],
+    'send report on the front end' => ['send-report', 'POST', true, false, BadRequestHttpException::class],
 ]);
 
 it('keeps Generate key and Test connection working for an admin when admin changes are off (AD-5)', function() {
@@ -249,7 +252,7 @@ it('keeps Generate key and Test connection working for an admin when admin chang
         onboarding('test-connection', ['transport' => new RecordingTransport()], connectedSettings()),
     ]);
 
-    expect(array_keys(jsonBody($generated)))->toBe(['privateKey', 'envLine', 'publicKey', 'fingerprint'])
+    expect(array_keys(jsonBody($generated)))->toBe(['privateKey', 'publicKey', 'fingerprint'])
         ->and(jsonBody($tested))->toBe(['connected' => true, 'message' => 'Connected.'])
     ;
 });
@@ -317,4 +320,28 @@ it('refuses with bad_settings and never shows or logs a literal private key (CAP
         ->and(onboardingLog()->agentLines())->toBe(['warning watchkeeper reason=bad_settings privateKey=invalid'])
         ->and(onboardingLog()->everything())->not->toContain($literal)
     ;
+});
+
+it('sends a report now at most once a minute, and says so instead of sending again (CAP-1)', function() {
+    $transport = new RecordingTransport();
+
+    $first = onboarding('send-report', ['transport' => $transport], connectedSettings());
+    $second = onboarding('send-report', ['transport' => $transport], connectedSettings());
+    $test = onboarding('test-connection', ['transport' => $transport], connectedSettings());
+
+    expect(jsonBody($first))->toBe(['connected' => true, 'message' => 'Connected.'])
+        ->and(jsonBody($second))->toBe(['connected' => false, 'message' => OnboardingController::COOLING_DOWN])
+        ->and(jsonBody($test))->toBe(['connected' => true, 'message' => 'Connected.'])
+        ->and($transport->requests)->toHaveCount(2)
+        ->and(trackingCache()->writes[0])->toBe('add ' . trackingCache()->buildKey(CacheSendCooldown::KEY))
+        ->and((new CacheSendCooldown())->startedAt())->toBeInt()
+    ;
+});
+
+it('names a skewed server clock in the test result', function() {
+    $transport = new RecordingTransport(401, serverTime: time() + 3600);
+
+    $response = onboarding('test-connection', ['transport' => $transport], connectedSettings());
+
+    expect(jsonBody($response)['message'] ?? null)->toStartWith("Not delivered: the dashboard answered 401 and this server's clock is ");
 });

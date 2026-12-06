@@ -6,6 +6,7 @@ use craft\helpers\FileHelper;
 use craft\services\ProjectConfig;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;
+use watchkeeperhq\watchkeeper\adapters\CacheSendCooldown;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\adapters\SettingsPage;
 use watchkeeperhq\watchkeeper\console\controllers\KeygenController;
@@ -78,7 +79,7 @@ $cache->set($app->getUpdates()->cacheKey, json_decode($updateData, true, 512, JS
 $settings->setAttributes(['dashboardUrl' => '$WATCHKEEPER_DASHBOARD_URL'], false);
 
 match ($path) {
-    'forced-push', 'cp-test-connection' => $cache->set(PushStateReader::LAST_ATTEMPT_KEY, time() - 60),
+    'forced-push', 'cp-test-connection', 'cp-send-report' => $cache->set(PushStateReader::LAST_ATTEMPT_KEY, time() - 60),
     'queued-job' => $cache->set(PushGateStore::QUEUED_KEY, true, 3600),
     default => null,
 };
@@ -92,6 +93,7 @@ $agentKeys = [
     PushStateReader::LAST_SUCCESS_KEY,
     PushStateReader::ATTEMPTS_KEY,
     PushStateReader::LAST_REPORT_KEY,
+    CacheSendCooldown::KEY,
 ];
 $keyNames = [
     ...array_combine(array_map($cache->buildKey(...), $agentKeys), $agentKeys),
@@ -189,6 +191,12 @@ if ($path === 'web-trigger') {
         })(),
         'cp-test-connection' => (function() use ($plugin, $transport, $admin, &$output): int {
             $response = OnboardingRequests::run($plugin, 'test-connection', ['transport' => $transport, 'user' => $admin]);
+            $output = $response instanceof yii\web\Response ? (string) json_encode($response->data) : 'failed';
+
+            return $response instanceof yii\web\Response ? 0 : 1;
+        })(),
+        'cp-send-report' => (function() use ($plugin, $transport, $admin, &$output): int {
+            $response = OnboardingRequests::run($plugin, 'send-report', ['transport' => $transport, 'user' => $admin]);
             $output = $response instanceof yii\web\Response ? (string) json_encode($response->data) : 'failed';
 
             return $response instanceof yii\web\Response ? 0 : 1;

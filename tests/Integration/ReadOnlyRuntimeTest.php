@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\watchkeeper\adapters\CacheSendCooldown;
 use watchkeeperhq\watchkeeper\adapters\PushGateStore;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
 use watchkeeperhq\watchkeeper\jobs\PushJob;
@@ -30,7 +31,7 @@ const READ_ONLY_PUSH_CACHE_WRITES = [
 /*
  * AD-4's complete side-effect list, per path. Craft refreshes its project config and update caches while the report is
  * built; the web trigger's queue push makes Yii cache the queue table's schema. The control panel paths run the
- * plugin's own code: Generate key touches nothing, Test connection is the forced push, the settings page is preview
+ * plugin's own code: Generate key touches nothing, Test connection is the forced push, Send report now is the forced push behind a one-minute cooldown entry, the settings page is preview
  * and status (Craft compiles its templates under its mutex and publishes the page's script), and Craft's own plugin-settings save only stages the
  * change under Craft's mutex until Craft writes project config at the end of the request.
  */
@@ -44,6 +45,7 @@ const READ_ONLY_ALLOWED = [
     'keygen' => ['cache' => [], 'sql' => ['read'], 'posts' => 0],
     'cp-generate-key' => ['cache' => [], 'sql' => ['read'], 'posts' => 0],
     'cp-test-connection' => ['cache' => READ_ONLY_PUSH_CACHE_WRITES, 'sql' => ['read', 'mutex'], 'posts' => 1],
+    'cp-send-report' => ['cache' => ['add ' . CacheSendCooldown::KEY, ...READ_ONLY_PUSH_CACHE_WRITES], 'sql' => ['read', 'mutex'], 'posts' => 1],
     'cp-settings-page' => ['cache' => ['set project config cache', 'set update check cache'], 'sql' => ['read', 'mutex'], 'posts' => 0],
     'cp-save-settings' => ['cache' => [], 'sql' => ['read', 'mutex'], 'posts' => 0],
 ];

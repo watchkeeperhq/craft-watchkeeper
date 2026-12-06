@@ -7,18 +7,18 @@ namespace watchkeeperhq\watchkeeper\controllers;
 use craft\web\Controller;
 use Throwable;
 use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\watchkeeper\adapters\CacheSendCooldown;
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
-use watchkeeperhq\watchkeeper\adapters\RuntimeOnboardingSources;
 use watchkeeperhq\watchkeeper\adapters\RuntimePush;
-use watchkeeperhq\watchkeeper\Plugin;
-use watchkeeperhq\watchkeeper\services\Keygen;
-use watchkeeperhq\watchkeeper\services\PrivateKeyReference;
+use watchkeeperhq\watchkeeper\adapters\Translations;
+use watchkeeperhq\watchkeeper\services\Message;
+use watchkeeperhq\watchkeeper\services\SystemClock;
 use yii\web\Response;
 use yii\web\ServerErrorHttpException;
 
 /**
- * Generate key and Test connection: control panel only, admins only, POST with CSRF, JSON in and out.
+ * Generate key, Test connection and Send report now: control panel only, admins only, POST with CSRF, JSON in and out.
  */
 class OnboardingController extends Controller
 {
@@ -26,9 +26,11 @@ class OnboardingController extends Controller
 
     public const KEY_NOT_GENERATED = 'The key could not be generated.';
 
+    public const COOLING_DOWN = 'A report can be sent once a minute. Try again shortly.';
+
     protected array|bool|int $allowAnonymous = self::ALLOW_ANONYMOUS_NEVER;
 
-    // allowAdminChanges does not apply: neither action changes project config.
+    // allowAdminChanges does not apply: no action changes project config.
     public function beforeAction($action): bool
     {
         $this->requireCpRequest();
@@ -42,10 +44,10 @@ class OnboardingController extends Controller
     public function actionGenerateKey(): Response
     {
         try {
-            $body = $this->keyBody($this->generateKeyPair(), $this->privateKeyVariable());
+            $body = $this->keyBody($this->generateKeyPair());
         } catch (Throwable) {
             // No previous exception, so no frame that held the key reaches Craft's error page or log.
-            throw new ServerErrorHttpException(self::KEY_NOT_GENERATED);
+            throw new ServerErrorHttpException(Translations::t(self::KEY_NOT_GENERATED));
         }
 
         return $this->privateResponse($body);
@@ -53,12 +55,16 @@ class OnboardingController extends Controller
 
     public function actionTestConnection(): Response
     {
-        $result = RuntimePush::scheduler($this->transport())->run(true);
+        return $this->sendReport();
+    }
 
-        return $this->privateResponse([
-            'connected' => $result->succeeded(),
-            'message' => $result->succeeded() ? self::CONNECTED : $result->line(),
-        ]);
+    public function actionSendReport(): Response
+    {
+        if (! (new CacheSendCooldown())->start((new SystemClock())->now()->getTimestamp())) {
+            return $this->privateResponse(['connected' => false, 'message' => Translations::t(self::COOLING_DOWN)]);
+        }
+
+        return $this->sendReport();
     }
 
     protected function generateKeyPair(): KeyPair
@@ -72,24 +78,25 @@ class OnboardingController extends Controller
     }
 
     /**
-     * @return array{privateKey: string, envLine: string, publicKey: string, fingerprint: string}
+     * @return array{privateKey: string, publicKey: string, fingerprint: string}
      */
-    protected function keyBody(KeyPair $keyPair, string $variable): array
+    protected function keyBody(KeyPair $keyPair): array
     {
         return [
             'privateKey' => $keyPair->secretKeyBase64Url(),
-            'envLine' => Keygen::envLine($variable, $keyPair),
             'publicKey' => $keyPair->publicKeyBase64Url(),
             'fingerprint' => $keyPair->keyId()->value,
         ];
     }
 
-    private function privateKeyVariable(): string
+    private function sendReport(): Response
     {
-        $plugin = $this->module;
-        $raw = $plugin instanceof Plugin ? ((new RuntimeOnboardingSources($plugin))->rawSettings()['privateKey'] ?? null) : null;
+        $result = RuntimePush::scheduler($this->transport())->run(true);
 
-        return PrivateKeyReference::variableName($raw) ?? Keygen::ENV_VARIABLE;
+        return $this->privateResponse([
+            'connected' => $result->succeeded(),
+            'message' => Translations::message($result->succeeded() ? new Message(self::CONNECTED) : $result->message()),
+        ]);
     }
 
     /**

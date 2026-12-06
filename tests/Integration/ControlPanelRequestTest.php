@@ -7,6 +7,7 @@ use watchkeeperhq\watchkeeper\controllers\OnboardingController;
 const CP_GENERATE_KEY = '/admin/actions/watchkeeper/onboarding/generate-key';
 
 const CP_TEST_CONNECTION = '/admin/actions/watchkeeper/onboarding/test-connection';
+const CP_SEND_REPORT = '/admin/actions/watchkeeper/onboarding/send-report';
 
 const CP_SETTINGS = '/admin/settings/plugins/watchkeeper';
 
@@ -53,7 +54,7 @@ it('sends an anonymous visitor to the login page and runs nothing (CAP-1, AD-5)'
         ->and($json['status'])->toBe(403)
         ->and($json['body'])->not->toContain('privateKey')
     ;
-})->with([CP_GENERATE_KEY, CP_TEST_CONNECTION])->with(ADMIN_CHANGES);
+})->with([CP_GENERATE_KEY, CP_TEST_CONNECTION, CP_SEND_REPORT])->with(ADMIN_CHANGES);
 
 it('refuses a signed-in user who is not an admin with 403 (CAP-1, AD-5)', function(string $uri, string $method, bool $allowed) {
     $response = cpRequest($method, $uri, 'editor', json: $method === 'POST', environment: adminChanges($allowed));
@@ -65,6 +66,7 @@ it('refuses a signed-in user who is not an admin with 403 (CAP-1, AD-5)', functi
 })->with([
     'generate key' => [CP_GENERATE_KEY, 'POST'],
     'test connection' => [CP_TEST_CONNECTION, 'POST'],
+    'send report' => [CP_SEND_REPORT, 'POST'],
     'settings page' => [CP_SETTINGS, 'GET'],
 ])->with(ADMIN_CHANGES);
 
@@ -79,7 +81,7 @@ it('refuses GET, a missing CSRF token and the front-end action URL for an admin 
         ->and($get['body'] . $noCsrf['body'] . $frontEnd['body'])->not->toContain('privateKey')
         ->and($get['body'] . $noCsrf['body'] . $frontEnd['body'])->not->toContain('connected')
     ;
-})->with(['generate-key', 'test-connection'])->with(ADMIN_CHANGES);
+})->with(['generate-key', 'test-connection', 'send-report'])->with(ADMIN_CHANGES);
 
 it('generates a key for an admin with a CSRF token, whatever allowAdminChanges says, and keeps it out of logs, session and flashes (CAP-1, AD-4)', function(bool $allowed) {
     $response = cpRequest('POST', CP_GENERATE_KEY, 'admin', environment: adminChanges($allowed));

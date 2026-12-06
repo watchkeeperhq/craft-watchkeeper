@@ -26,22 +26,27 @@ class PushResult
 
     public function line(): string
     {
+        return (string) $this->message();
+    }
+
+    public function message(): Message
+    {
         return match ($this->outcome) {
-            PushOutcome::Sent => 'Sent.',
-            PushOutcome::BadSettings => "Not sent: {$this->describeProblems()}.",
-            PushOutcome::ReportFailed => 'Not sent: the report cannot be built.',
-            PushOutcome::BodyTooLarge => 'Not sent: the report is over 256 KB.',
-            PushOutcome::AttemptNotRecorded => 'Not sent: the push state cannot be saved.',
-            PushOutcome::TransportFailed => 'Not delivered: the dashboard could not be reached.',
-            PushOutcome::Redirected => "Not delivered: the dashboard answered {$this->statusCode} and redirects are not followed.",
-            PushOutcome::Rejected => "Not delivered: the dashboard answered {$this->statusCode}.",
-            PushOutcome::ClockSkew => "Not delivered: the dashboard answered {$this->statusCode} and this server's clock is " . abs($this->clockOffset ?? 0) . ' seconds out.',
-            PushOutcome::SuccessNotRecorded => 'Delivered, but the push state cannot be saved.',
-            PushOutcome::Failed => 'Not sent: the push failed.',
-            PushOutcome::NotDue => 'Not sent: not due until ' . gmdate('Y-m-d\TH:i:s\Z', $this->notDueUntil ?? 0) . '.',
-            PushOutcome::Busy => 'Not sent: another push is running.',
-            PushOutcome::StateUnavailable => 'Not sent: the push state cannot be read.',
-            PushOutcome::StateNotRecorded => 'Not delivered, and the push state cannot be saved.',
+            PushOutcome::Sent => new Message('Sent.'),
+            PushOutcome::BadSettings => new Message('Not sent: {problems}.', ['problems' => $this->describeProblems()]),
+            PushOutcome::ReportFailed => new Message('Not sent: the report cannot be built.'),
+            PushOutcome::BodyTooLarge => new Message('Not sent: the report is over 256 KB.'),
+            PushOutcome::AttemptNotRecorded => new Message('Not sent: the push state cannot be saved.'),
+            PushOutcome::TransportFailed => new Message('Not delivered: the dashboard could not be reached.'),
+            PushOutcome::Redirected => new Message('Not delivered: the dashboard answered {status} and redirects are not followed.', ['status' => (int) $this->statusCode]),
+            PushOutcome::Rejected => new Message('Not delivered: the dashboard answered {status}.', ['status' => (int) $this->statusCode]),
+            PushOutcome::ClockSkew => new Message('Not delivered: the dashboard answered {status} and this server\'s clock is {seconds} seconds out.', ['status' => (int) $this->statusCode, 'seconds' => abs($this->clockOffset ?? 0)]),
+            PushOutcome::SuccessNotRecorded => new Message('Delivered, but the push state cannot be saved.'),
+            PushOutcome::Failed => new Message('Not sent: the push failed.'),
+            PushOutcome::NotDue => new Message('Not sent: not due until {time}.', ['time' => gmdate('Y-m-d\\TH:i:s\\Z', $this->notDueUntil ?? 0)]),
+            PushOutcome::Busy => new Message('Not sent: another push is running.'),
+            PushOutcome::StateUnavailable => new Message('Not sent: the push state cannot be read.'),
+            PushOutcome::StateNotRecorded => new Message('Not delivered, and the push state cannot be saved.'),
         };
     }
 
