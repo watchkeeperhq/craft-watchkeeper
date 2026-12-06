@@ -6,6 +6,7 @@ namespace watchkeeperhq\watchkeeper\tests\Support;
 
 use RuntimeException;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
+use watchkeeperhq\watchkeeper\adapters\TransportResponse;
 
 class RecordingTransport implements HttpTransport
 {
@@ -17,10 +18,11 @@ class RecordingTransport implements HttpTransport
     public function __construct(
         public int $status = 202,
         public bool $failing = false,
+        public ?int $serverTime = null,
     ) {
     }
 
-    public function post(string $url, array $headers, string $body, int $timeoutSeconds): int
+    public function post(string $url, array $headers, string $body, int $timeoutSeconds): TransportResponse
     {
         $this->requests[] = ['url' => $url, 'headers' => $headers, 'body' => $body, 'timeout' => $timeoutSeconds];
 
@@ -28,6 +30,6 @@ class RecordingTransport implements HttpTransport
             throw new RuntimeException(self::FAILURE_MESSAGE);
         }
 
-        return $this->status;
+        return new TransportResponse($this->status, $this->serverTime);
     }
 }

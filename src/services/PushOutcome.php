@@ -14,6 +14,7 @@ enum PushOutcome: string
     case TransportFailed = 'transport_failed';
     case Redirected = 'redirected';
     case Rejected = 'rejected';
+    case ClockSkew = 'clock_skew';
     case SuccessNotRecorded = 'success_not_recorded';
     case Failed = 'push_failed';
     case NotDue = 'not_due';

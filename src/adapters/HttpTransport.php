@@ -9,9 +9,9 @@ use SensitiveParameter;
 interface HttpTransport
 {
     /**
-     * Returns the response status code only; throws when no response arrives.
+     * Returns the response status and Date header only; throws when no response arrives.
      *
      * @param array<string, string> $headers
      */
-    public function post(#[SensitiveParameter] string $url, array $headers, string $body, int $timeoutSeconds): int;
+    public function post(#[SensitiveParameter] string $url, array $headers, string $body, int $timeoutSeconds): TransportResponse;
 }

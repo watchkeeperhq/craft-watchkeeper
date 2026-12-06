@@ -197,6 +197,54 @@ it('fails when the dashboard answers anything but 202', function(int $status, Pu
     'first client error' => [400, PushOutcome::Rejected, 'Not delivered: the dashboard answered 400.'],
 ]);
 
+it('names a skewed server clock when the dashboard refuses with 401 and its Date header is more than 300 seconds away', function(int $offset, string $line) {
+    $push = new PushHarness();
+    $push->transport->status = 401;
+    $push->transport->serverTime = $push->clock->now - $offset;
+
+    $result = $push->push();
+
+    expect($result->outcome)->toBe(PushOutcome::ClockSkew)
+        ->and($result->statusCode)->toBe(401)
+        ->and($result->clockOffset)->toBe($offset)
+        ->and($result->line())->toBe($line)
+        ->and($result->commandResult()->exitCode)->toBe(1)
+        ->and($push->log->warnings)->toBe([['clock_skew', ['keyId' => $push->keyPair->keyId()->value, 'status' => 401, 'clockOffset' => $offset]]])
+    ;
+})->with([
+    'server clock ahead of the dashboard' => [301, "Not delivered: the dashboard answered 401 and this server's clock is 301 seconds out."],
+    'server clock behind the dashboard' => [-900, "Not delivered: the dashboard answered 401 and this server's clock is 900 seconds out."],
+]);
+
+it('keeps a 401 a plain rejection when the clocks agree, the Date header is missing or the status is not 401', function(int $status, ?int $offset) {
+    $push = new PushHarness();
+    $push->transport->status = $status;
+    $push->transport->serverTime = $offset === null ? null : $push->clock->now - $offset;
+
+    $result = $push->push();
+
+    expect($result->outcome)->toBe(PushOutcome::Rejected)
+        ->and($result->clockOffset)->toBeNull()
+    ;
+})->with([
+    'within the allowed skew' => [401, 300],
+    'within the allowed skew the other way' => [401, -300],
+    'no Date header' => [401, null],
+    'another status with a skewed clock' => [403, 3600],
+]);
+
+it('keeps the sent report on the result, and nothing on a failure', function() {
+    $push = new PushHarness();
+
+    $sent = $push->push();
+    $push->transport->status = 500;
+    $failed = $push->push();
+
+    expect($sent->report)->toBe($push->transport->requests[0]['body'])
+        ->and($failed->report)->toBeNull()
+    ;
+});
+
 it('logs once without exception text when the dashboard cannot be reached', function() {
     $push = new PushHarness();
     $push->transport->failing = true;

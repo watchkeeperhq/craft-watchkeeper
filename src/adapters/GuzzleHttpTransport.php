@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace watchkeeperhq\watchkeeper\adapters;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\RequestOptions;
+use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
 
 class GuzzleHttpTransport implements HttpTransport
 {
-    public function post(#[SensitiveParameter] string $url, array $headers, string $body, int $timeoutSeconds): int
+    // RFC 9110's preferred date format, always in GMT.
+    private const HTTP_DATE = '!D, d M Y H:i:s \G\M\T';
+
+    public function post(#[SensitiveParameter] string $url, array $headers, string $body, int $timeoutSeconds): TransportResponse
     {
-        return $this->client()
+        $response = $this->client()
             ->request('POST', $url, [
                 RequestOptions::HEADERS => $headers,
                 RequestOptions::BODY => $body,
@@ -23,8 +29,16 @@ class GuzzleHttpTransport implements HttpTransport
                 RequestOptions::TIMEOUT => $timeoutSeconds,
                 RequestOptions::SINK => $this->discardingSink(),
             ])
-            ->getStatusCode()
         ;
+
+        return new TransportResponse($response->getStatusCode(), self::serverTime($response));
+    }
+
+    public static function serverTime(ResponseInterface $response): ?int
+    {
+        $date = DateTimeImmutable::createFromFormat(self::HTTP_DATE, $response->getHeaderLine('Date'), new DateTimeZone('UTC'));
+
+        return $date === false ? null : $date->getTimestamp();
     }
 
     // Not Craft::createGuzzleClient(): config/guzzle.php could weaken TLS, follow redirects, store cookies or trace signed requests.

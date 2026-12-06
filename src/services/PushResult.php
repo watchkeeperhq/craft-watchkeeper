@@ -14,6 +14,8 @@ class PushResult
         public readonly ?int $statusCode = null,
         public readonly array $problems = [],
         public readonly ?int $notDueUntil = null,
+        public readonly ?int $clockOffset = null,
+        public readonly ?string $report = null,
     ) {
     }
 
@@ -33,6 +35,7 @@ class PushResult
             PushOutcome::TransportFailed => 'Not delivered: the dashboard could not be reached.',
             PushOutcome::Redirected => "Not delivered: the dashboard answered {$this->statusCode} and redirects are not followed.",
             PushOutcome::Rejected => "Not delivered: the dashboard answered {$this->statusCode}.",
+            PushOutcome::ClockSkew => "Not delivered: the dashboard answered {$this->statusCode} and this server's clock is " . abs($this->clockOffset ?? 0) . ' seconds out.',
             PushOutcome::SuccessNotRecorded => 'Delivered, but the push state cannot be saved.',
             PushOutcome::Failed => 'Not sent: the push failed.',
             PushOutcome::NotDue => 'Not sent: not due until ' . gmdate('Y-m-d\TH:i:s\Z', $this->notDueUntil ?? 0) . '.',

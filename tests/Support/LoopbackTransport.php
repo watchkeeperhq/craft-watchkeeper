@@ -6,6 +6,7 @@ namespace watchkeeperhq\watchkeeper\tests\Support;
 
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
+use watchkeeperhq\watchkeeper\adapters\TransportResponse;
 
 /**
  * Routes the https dashboard URL the agent builds to the plain http stub, so the real Guzzle transport is exercised
@@ -23,7 +24,7 @@ class LoopbackTransport implements HttpTransport
     ) {
     }
 
-    public function post(string $url, array $headers, string $body, int $timeoutSeconds): int
+    public function post(string $url, array $headers, string $body, int $timeoutSeconds): TransportResponse
     {
         $this->urls[] = $url;
         $routed = str_starts_with($url, $this->httpsOrigin) ? $this->httpOrigin . substr($url, strlen($this->httpsOrigin)) : $url;

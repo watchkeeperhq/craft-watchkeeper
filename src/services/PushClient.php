@@ -9,11 +9,13 @@ use Throwable;
 use watchkeeperhq\protocol\contracts\RequestIdGenerator;
 use watchkeeperhq\protocol\envelope\Endpoint;
 use watchkeeperhq\protocol\envelope\Signer;
+use watchkeeperhq\protocol\envelope\Timing;
 use watchkeeperhq\protocol\envelope\Transport;
 use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\AgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\AgentLog;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
+use watchkeeperhq\watchkeeper\adapters\TransportResponse;
 
 class PushClient
 {
@@ -65,18 +67,38 @@ class PushClient
         $headers = (new Signer($keyPair, $this->clock, $this->requestIds))->sign(Transport::METHOD, $endpoint->host, $endpoint->path, $body);
 
         try {
-            $status = $this->transport->post($endpoint->url(), [...$headers, 'Content-Type' => Transport::CONTENT_TYPE], $body, $timeout);
+            $response = $this->transport->post($endpoint->url(), [...$headers, 'Content-Type' => Transport::CONTENT_TYPE], $body, $timeout);
         } catch (Throwable) {
             return $this->fail(new PushResult(PushOutcome::TransportFailed), $keyId);
         }
 
-        if ($status !== Transport::ACCEPTED_STATUS) {
-            $outcome = $status >= 300 && $status < 400 ? PushOutcome::Redirected : PushOutcome::Rejected;
+        $status = $response->statusCode;
 
-            return $this->fail(new PushResult($outcome, $status), [...$keyId, 'status' => $status]);
+        if ($status === Transport::ACCEPTED_STATUS) {
+            return new PushResult(PushOutcome::Sent, $status, report: $body);
         }
 
-        return new PushResult(PushOutcome::Sent, $status);
+        $clockOffset = $this->clockOffset($response);
+
+        if ($clockOffset !== null) {
+            return $this->fail(new PushResult(PushOutcome::ClockSkew, $status, clockOffset: $clockOffset), [...$keyId, 'status' => $status, 'clockOffset' => $clockOffset]);
+        }
+
+        $outcome = $status >= 300 && $status < 400 ? PushOutcome::Redirected : PushOutcome::Rejected;
+
+        return $this->fail(new PushResult($outcome, $status), [...$keyId, 'status' => $status]);
+    }
+
+    // The dashboard answers a bodyless 401 for an unknown key and for a skewed clock alike, so only its Date header tells them apart.
+    private function clockOffset(TransportResponse $response): ?int
+    {
+        if ($response->statusCode !== 401 || $response->serverTime === null) {
+            return null;
+        }
+
+        $offset = $this->clock->now()->getTimestamp() - $response->serverTime;
+
+        return abs($offset) > Timing::SKEW_SECONDS ? $offset : null;
     }
 
     /**
