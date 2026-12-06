@@ -128,6 +128,21 @@ function inCraftEnvironment(?string $environment, Closure $callback): mixed
     }
 }
 
+/**
+ * Every message in the value as the English text it renders to.
+ *
+ * @param array<array-key, mixed> $value
+ * @return array<array-key, mixed>
+ */
+function rendered(array $value): array
+{
+    return array_map(fn (mixed $item): mixed => match (true) {
+        $item instanceof watchkeeperhq\watchkeeper\services\Message => (string) $item,
+        is_array($item) => rendered($item),
+        default => $item,
+    }, $value);
+}
+
 // Craft holds its project config lock until the request ends, which a test never reaches, so a later Craft process could not save.
 function releaseProjectConfigLock(): void
 {
