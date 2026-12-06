@@ -167,7 +167,7 @@ it('names the environment as the dashboard\'s Add site form does, and leaves it 
     ;
 })->with([
     'staging' => ['stage', 'Staging', 'environment=staging&'],
-    'development' => ['local', 'Development', 'environment=dev&'],
+    'development' => ['local', 'Development', 'environment=development&'],
     'unrecognised' => ['qa', null, ''],
     'unset' => [null, null, ''],
 ]);

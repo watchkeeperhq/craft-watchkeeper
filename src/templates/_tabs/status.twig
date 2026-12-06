@@ -16,8 +16,9 @@
             {% endif %}
         </div>
         <div class="wk-overview-action" data-watchkeeper-section>
-            <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/send-report" aria-describedby="watchkeeper-send-note watchkeeper-send-message">{{ 'Send report now'|t('watchkeeper') }}</button>
-            <span id="watchkeeper-send-note" class="wk-muted">{{ 'Once a minute at most'|t('watchkeeper') }}</span>
+            {% set cooling = cooldownUntil is defined and cooldownUntil and cooldownUntil > now|date('U') %}
+            <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/send-report"{% if cooling %} aria-disabled="true"{% endif %} aria-describedby="watchkeeper-send-note watchkeeper-send-message">{{ 'Send report now'|t('watchkeeper') }}</button>
+            <span id="watchkeeper-send-note" class="wk-muted">{% if cooling %}{{ 'You can send again at {time}.'|t('watchkeeper', {time: cooldownUntil|date('H:i:s')}) }}{% else %}{{ 'Once a minute at most'|t('watchkeeper') }}{% endif %}</span>
             <div id="watchkeeper-send-message" role="status" class="wk-feedback" data-watchkeeper-message></div>
         </div>
     </div>

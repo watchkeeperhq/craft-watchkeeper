@@ -143,6 +143,7 @@ return [
     'Not set' => 'Not set',
     'Nothing stands out in this report.' => 'Nothing stands out in this report.',
     'Once a minute at most' => 'Once a minute at most',
+    'You can send again at {time}.' => 'You can send again at {time}.',
     'Open Add site with these values' => 'Open Add site with these values',
     'Open the dashboard' => 'Open the dashboard',
     'Open the dashboard\'s Add site form with these values already filled in, then check them and save. Or copy them in yourself.' => 'Open the dashboard\'s Add site form with these values already filled in, then check them and save. Or copy them in yourself.',

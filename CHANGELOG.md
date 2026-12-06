@@ -23,7 +23,7 @@ A new control panel set-up and settings page. The settings, commands and report 
 
 - `dashboardUrl` defaults to Watchkeeper Cloud where Craft's environment is `production` and nothing is saved or set in a config file. Elsewhere it must still be set. A value from `config/watchkeeper.php` or `config/app.php` always wins, even an empty one.
 - The private key variable is chosen from a menu of the site's environment variable names instead of typed, so a key can never be entered there. The server still refuses a literal key.
-- Generate key shows only the private key, with the suggested variable name `WATCHKEEPER_PRIVATE_KEY`, instead of a whole `.env` line.
+- In set-up, Generate key shows only the private key, with the suggested variable name `WATCHKEEPER_PRIVATE_KEY`, instead of a whole `.env` line. Replace key's Generate new key also shows the public key and fingerprint, for the dashboard.
 - Saving the settings page keeps every setting a config file does not override, so a step that posts only its own fields never clears another.
 - New cache entries: `watchkeeper.attempts` (the last 10 attempts), `watchkeeper.lastReport` (the last accepted report) and `watchkeeper.sendNow` (the Send report now cooldown). New reason codes: `clock_skew` and `history_not_recorded`.
 

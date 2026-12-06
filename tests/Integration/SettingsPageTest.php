@@ -7,6 +7,7 @@ use craft\web\Response;
 use craft\web\TemplateResponseBehavior;
 use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\adapters\CachePushStateWriter;
+use watchkeeperhq\watchkeeper\adapters\CacheSendCooldown;
 use watchkeeperhq\watchkeeper\adapters\SettingsPage;
 use watchkeeperhq\watchkeeper\assets\OnboardingAsset;
 use watchkeeperhq\watchkeeper\Plugin;
@@ -234,6 +235,24 @@ it('shows the status, report preview and schedule tabs once set-up is complete (
         ->and($page)->toContain('<input type="number" id="timeout" class="text" name="timeout" value="10"')
         ->and($page)->toContain('Using cron instead')
         ->and($response->getHeaders()->get('Cache-Control'))->toBe('no-store')
+    ;
+});
+
+it('holds Send report now during its one-minute cooldown and says when it is available again', function() {
+    $cooldown = new CacheSendCooldown();
+    craftApp()->getCache()?->delete(CacheSendCooldown::KEY);
+    $cooldown->start(time());
+
+    try {
+        $page = renderedPage(['privateKey' => '$WK_SIGNER', 'dashboardUrl' => 'https://dashboard.example.com']);
+    } finally {
+        craftApp()->getCache()?->delete(CacheSendCooldown::KEY);
+    }
+
+    expect($page)->toMatch('#data-watchkeeper-action="watchkeeper/onboarding/send-report" aria-disabled="true"#')
+        ->and($page)->toMatch('#You can send again at \d{2}:\d{2}:\d{2}\.#')
+        ->and($page)->not->toContain('Once a minute at most')
+        ->and($page)->toContain('cd /path/to/project &amp;&amp; php craft watchkeeper/push &gt; /dev/null')
     ;
 });
 

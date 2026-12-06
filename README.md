@@ -135,7 +135,7 @@ Every report is signed with the server's current time, and the dashboard rejects
 
 ## Settings
 
-Settings are Craft's standard plugin settings. An admin saves them on the plugin's settings page, and Craft's own plugin-settings save stores them in project config. `config/watchkeeper.php`, and the plugin's `settings` in `config/app.php`, override them, as for any Craft plugin: a setting they give is shown disabled on the settings page, without its value and with a note that it is set in a config file, and a save never copies it into project config. The status block on the page still shows the dashboard host, as `status` does.
+Settings are Craft's standard plugin settings. An admin saves them on the plugin's settings page, and Craft's own plugin-settings save stores them in project config. `config/watchkeeper.php`, and the plugin's `settings` in `config/app.php`, override them, as for any Craft plugin: a setting they give is shown disabled on the settings page, without its value and with a note that it is set in a config file, and a save never copies it into project config. The Status tab still shows the dashboard host, as `status` does.
 
 Values you enter are checked when you save, with the same rules the console applies, and a refused save says what to fix. A setting that names an environment variable is saved whatever the variable holds on the server you save from, since each environment sets its own; the page and `status` report a variable that is unset or holds an invalid value.
 

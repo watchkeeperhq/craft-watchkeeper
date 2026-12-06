@@ -196,8 +196,19 @@ class OnboardingPage
         return [
             'home' => $links->home(),
             'sites' => $links->sites(),
-            'addSite' => $card === null ? null : $links->addSite($card['siteName'], $card['baseUrl'], $environment === Environment::Other ? null : $environment?->value, $card['publicKey']),
+            'addSite' => $card === null ? null : $links->addSite($card['siteName'], $card['baseUrl'], self::dashboardEnvironment($environment), $card['publicKey']),
         ];
+    }
+
+    // The dashboard's Add site form names development "development"; the protocol's report value is "dev".
+    private static function dashboardEnvironment(?Environment $environment): ?string
+    {
+        return match ($environment) {
+            Environment::Production => 'production',
+            Environment::Staging => 'staging',
+            Environment::Dev => 'development',
+            default => null,
+        };
     }
 
     /**

@@ -30,7 +30,7 @@
         <details class="wk-cron">
             <summary>{{ 'Using cron instead'|t('watchkeeper') }}</summary>
             <p>{{ 'Run this every 15 minutes. It sends only when a report is due.'|t('watchkeeper') }}</p>
-            <pre class="wk-report"><code>*/15 * * * * php /path/to/project/craft watchkeeper/push &gt;/dev/null 2&gt;&amp;1</code></pre>
+            <pre class="wk-report"><code>*/15 * * * * cd /path/to/project &amp;&amp; php craft watchkeeper/push &gt; /dev/null</code></pre>
         </details>
 
         {% include 'watchkeeper/_field' with {
