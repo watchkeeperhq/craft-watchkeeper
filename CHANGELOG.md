@@ -2,6 +2,37 @@
 
 All notable changes are recorded here. The format follows Keep a Changelog and the project follows semantic versioning.
 
+## 1.1.0 - Unreleased
+
+A new control panel set-up and settings page. The settings, commands and report are unchanged.
+
+### Added
+
+- **A four-step set-up wizard.** Dashboard, Site key, Add to dashboard and Test, one step at a time with Back and Save and continue, a step indicator, and a "Secured by design" summary of what the plugin does and never sends.
+- **Watchkeeper Cloud as a dashboard choice.** Step 1 offers Watchkeeper Cloud (`https://app.watchkeeperhq.com`) or Self-hosted, which shows the dashboard URL field with environment variable suggestions.
+- **A pre-filled Add site link.** Step 3 opens the dashboard's Add site form with the primary site's name, base URL, environment and public key filled in.
+- **Status, Report preview and Schedule tabs** once the site is set up, using Craft's own tabs. Status shows whether the site is reporting, the last and next report, the key, the last 10 attempts, and for each problem the reason and the fix. Report preview lists what stands out in the next report and what is all clear, and links to the exact report beside the list of what never leaves the site. Schedule offers an interval menu, a switch for sending from site traffic and a timeout field.
+- **Send report now**, at most once a minute.
+- **A guided key replacement** that keeps reports going while the new key is added to the dashboard and the old one revoked.
+- **A Craft dashboard widget** for admins, showing the reporting status and what stood out in the last report the dashboard accepted. It reads the plugin's own cache and sends no request.
+- **A server clock check.** When the dashboard refuses a report with `401` and its `Date` header is more than 300 seconds from the server's clock, the push reports `clock_skew` instead of `rejected`.
+- The plugin icon in the control panel.
+- Every control panel string is translatable, in the `watchkeeper` category.
+
+### Changed
+
+- `dashboardUrl` defaults to Watchkeeper Cloud where Craft's environment is `production` and nothing is saved or set in a config file. Elsewhere it must still be set. A value from `config/watchkeeper.php` or `config/app.php` always wins, even an empty one.
+- The private key variable is chosen from a menu of the site's environment variable names instead of typed, so a key can never be entered there. The server still refuses a literal key.
+- Generate key shows only the private key, with the suggested variable name `WATCHKEEPER_PRIVATE_KEY`, instead of a whole `.env` line.
+- Saving the settings page keeps every setting a config file does not override, so a step that posts only its own fields never clears another.
+- New cache entries: `watchkeeper.attempts` (the last 10 attempts), `watchkeeper.lastReport` (the last accepted report) and `watchkeeper.sendNow` (the Send report now cooldown). New reason codes: `clock_skew` and `history_not_recorded`.
+
+### Security
+
+- The new Send report now action follows the same rules as the others: control panel only, admins only, `POST` with Craft's CSRF token, asking for JSON, no input.
+- The page's query string only chooses which step, tab or view to show.
+- Links into the dashboard are built from its canonical address, without any query string or fragment from `dashboardUrl`.
+
 ## 1.0.0 - 2026-12-06
 
 The first release: a read-only Craft CMS 5 plugin that reports a site's update, licence and health status to a Watchkeeper dashboard. Requires Craft 5.10 or later and PHP 8.2 or later with the `sodium` extension.
