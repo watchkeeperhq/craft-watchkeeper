@@ -14,6 +14,8 @@ use watchkeeperhq\watchkeeper\adapters\ConfiguredSettings;
 
 class AgentSettings
 {
+    public const CLOUD_DASHBOARD_URL = 'https://app.watchkeeperhq.com';
+
     public const DEFAULT_PUSH_INTERVAL = 3600;
 
     public const DEFAULT_WEB_TRIGGER = true;

@@ -8,8 +8,11 @@ use craft\helpers\App;
 use RuntimeException;
 use SensitiveParameter;
 use watchkeeperhq\watchkeeper\models\Settings;
+use watchkeeperhq\protocol\schema\Environment;
 use watchkeeperhq\watchkeeper\Plugin;
+use watchkeeperhq\watchkeeper\services\AgentSettings;
 use watchkeeperhq\watchkeeper\services\PrivateKeyReference;
+use watchkeeperhq\watchkeeper\services\ProtocolValues;
 
 class RuntimeAgentAdapter implements AgentAdapter
 {
@@ -38,7 +41,7 @@ class RuntimeAgentAdapter implements AgentAdapter
     public function configured(Settings $settings): ConfiguredSettings
     {
         return new ConfiguredSettings(
-            dashboardUrl: $this->parse($settings->dashboardUrl),
+            dashboardUrl: $this->dashboardUrl($settings),
             privateKey: $this->privateKey($settings->privateKey),
             pushInterval: $this->parse($settings->pushInterval),
             webTrigger: $this->parse($settings->webTrigger),
@@ -49,6 +52,24 @@ class RuntimeAgentAdapter implements AgentAdapter
     public function version(): string
     {
         return $this->plugin()->getVersion();
+    }
+
+    public static function isProduction(): bool
+    {
+        return ProtocolValues::environment(CraftApplication::current()->env) === Environment::Production;
+    }
+
+    // Watchkeeper Cloud is the default in production only, so a dev or staging copy never reports to it unless told to.
+    // A dashboard URL set in a config file, even to an empty variable, still wins.
+    private function dashboardUrl(Settings $settings): bool|float|int|string|null
+    {
+        $value = $settings->dashboardUrl;
+
+        if (($value === null || $value === '') && self::isProduction() && ! in_array('dashboardUrl', $settings->overridden(), true)) {
+            return AgentSettings::CLOUD_DASHBOARD_URL;
+        }
+
+        return $this->parse($value);
     }
 
     // Only a lone `$NAME` is accepted, from every source, so a literal key is refused rather than used.

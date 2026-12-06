@@ -113,6 +113,32 @@ it('reads the private key from WATCHKEEPER_PRIVATE_KEY by default', function() {
     expect($settings)->toEqual(new ConfiguredSettings(null, 'default-env-key', 3600, true, 10));
 });
 
+it('reports to Watchkeeper Cloud by default in production only, when no dashboard URL is saved', function(?string $environment, ?string $saved, ?string $expected) {
+    $settings = inCraftEnvironment($environment, fn (): ConfiguredSettings => withPluginSettings(
+        ['dashboardUrl' => $saved],
+        fn (): ConfiguredSettings => (new RuntimeAgentAdapter())->settings(),
+    ));
+
+    expect($settings->dashboardUrl)->toBe($expected);
+})->with([
+    'production, nothing saved' => ['production', null, AgentSettings::CLOUD_DASHBOARD_URL],
+    'production by another name, empty' => ['live', '', AgentSettings::CLOUD_DASHBOARD_URL],
+    'staging' => ['staging', null, null],
+    'dev' => ['dev', null, null],
+    'no environment' => [null, null, null],
+    'production with a saved URL' => ['production', 'https://dashboard.example.com', 'https://dashboard.example.com'],
+    'production with a reference to an unset variable' => ['production', '$WATCHKEEPER_TEST_UNSET_URL', null],
+]);
+
+it('keeps a dashboard URL that config/watchkeeper.php sets from an empty variable unset, even in production', function() {
+    $settings = withConfigFile(
+        "<?php return ['dashboardUrl' => getenv('WATCHKEEPER_TEST_UNSET_URL') ?: null];",
+        fn (): ConfiguredSettings => inCraftEnvironment('production', fn (): ConfiguredSettings => (new RuntimeAgentAdapter(freshPlugin()))->settings()),
+    );
+
+    expect($settings->dashboardUrl)->toBeNull();
+});
+
 it('refuses a braced or embedded reference for the private key, unlike other settings (AD-4)', function(string $reference) {
     $settings = withEnvironment(
         ['WATCHKEEPER_PRIVATE_KEY' => KeyPair::generate()->secretKeyBase64Url()],

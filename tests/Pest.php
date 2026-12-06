@@ -110,6 +110,24 @@ function withPluginSettings(array $values, Closure $callback): mixed
     }
 }
 
+/**
+ * @template T
+ *
+ * @param Closure(): T $callback
+ * @return T
+ */
+function inCraftEnvironment(?string $environment, Closure $callback): mixed
+{
+    $previous = craftApp()->env;
+    craftApp()->env = $environment;
+
+    try {
+        return $callback();
+    } finally {
+        craftApp()->env = $previous;
+    }
+}
+
 // Craft holds its project config lock until the request ends, which a test never reaches, so a later Craft process could not save.
 function releaseProjectConfigLock(): void
 {
