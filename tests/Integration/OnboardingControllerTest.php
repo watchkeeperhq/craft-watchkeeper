@@ -270,6 +270,8 @@ it('sends one report now through the push --force path and says Connected on 202
             'set ' . trackingCache()->buildKey(PushStateReader::LAST_ATTEMPT_KEY),
             'set ' . trackingCache()->buildKey(ProjectConfig::CACHE_KEY),
             'set ' . trackingCache()->buildKey(PushStateReader::LAST_SUCCESS_KEY),
+            'set ' . trackingCache()->buildKey(PushStateReader::ATTEMPTS_KEY),
+            'set ' . trackingCache()->buildKey(PushStateReader::LAST_REPORT_KEY),
             'delete ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
         ])
     ;

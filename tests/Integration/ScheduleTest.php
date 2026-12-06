@@ -34,6 +34,8 @@ const SCHEDULE_UPDATE_DATA = [
 const SCHEDULE_STATE_KEYS = [
     PushStateReader::LAST_ATTEMPT_KEY,
     PushStateReader::LAST_SUCCESS_KEY,
+    PushStateReader::ATTEMPTS_KEY,
+    PushStateReader::LAST_REPORT_KEY,
     PushGateStore::FAILURES_KEY,
     PushGateStore::LOCK_KEY,
     PushGateStore::QUEUED_KEY,
@@ -504,6 +506,8 @@ it('writes only the agent\'s cache entries when a cold queued job pushes (CAP-2)
             'set ' . $key(PushStateReader::LAST_ATTEMPT_KEY),
             'set ' . $key(ProjectConfig::CACHE_KEY),
             'set ' . $key(PushStateReader::LAST_SUCCESS_KEY),
+            'set ' . $key(PushStateReader::ATTEMPTS_KEY),
+            'set ' . $key(PushStateReader::LAST_REPORT_KEY),
             'delete ' . $key(PushGateStore::LOCK_KEY),
         ])
         ->and(scheduleStub()->requests())->toHaveCount(1)

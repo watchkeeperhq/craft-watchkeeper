@@ -165,6 +165,8 @@ function expectedPushWrites(): array
         'set ' . trackingCache()->buildKey(PushStateReader::LAST_ATTEMPT_KEY),
         'set ' . trackingCache()->buildKey(ProjectConfig::CACHE_KEY),
         'set ' . trackingCache()->buildKey(PushStateReader::LAST_SUCCESS_KEY),
+        'set ' . trackingCache()->buildKey(PushStateReader::ATTEMPTS_KEY),
+        'set ' . trackingCache()->buildKey(PushStateReader::LAST_REPORT_KEY),
         'delete ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
     ];
 }
@@ -178,6 +180,7 @@ function expectedRefusedWrites(): array
         'add ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
         'set ' . trackingCache()->buildKey(PushStateReader::LAST_ATTEMPT_KEY),
         'set ' . trackingCache()->buildKey(PushGateStore::FAILURES_KEY),
+        'set ' . trackingCache()->buildKey(PushStateReader::ATTEMPTS_KEY),
         'delete ' . trackingCache()->buildKey(PushGateStore::LOCK_KEY),
     ];
 }

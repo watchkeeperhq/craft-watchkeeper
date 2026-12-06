@@ -21,6 +21,8 @@ const READ_ONLY_PUSH_CACHE_WRITES = [
     'set ' . PushStateReader::LAST_ATTEMPT_KEY,
     'set ' . PushStateReader::LAST_SUCCESS_KEY,
     'set ' . PushGateStore::FAILURES_KEY,
+    'set ' . PushStateReader::ATTEMPTS_KEY,
+    'set ' . PushStateReader::LAST_REPORT_KEY,
     'set project config cache',
     'set update check cache',
 ];

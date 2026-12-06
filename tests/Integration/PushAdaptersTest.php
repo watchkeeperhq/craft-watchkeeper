@@ -15,6 +15,8 @@ use watchkeeperhq\watchkeeper\adapters\PushGateStore;
 use watchkeeperhq\watchkeeper\adapters\WebRequests;
 use watchkeeperhq\watchkeeper\jobs\PushJob;
 use watchkeeperhq\watchkeeper\adapters\PushStateReader;
+use watchkeeperhq\watchkeeper\services\Attempt;
+use watchkeeperhq\watchkeeper\services\PushOutcome;
 use watchkeeperhq\watchkeeper\tests\Support\CapturedLog;
 use watchkeeperhq\watchkeeper\tests\Support\CraftComponents;
 use watchkeeperhq\watchkeeper\tests\Support\CacheCallCounter;
@@ -88,6 +90,56 @@ it('throws when the cache refuses the write', function(string $method) {
 
     expect(fn () => (new CachePushStateWriter())->{$method}(1800000000))->toThrow(RuntimeException::class, 'The push state was not saved.');
 })->with(['recordAttempt', 'recordSuccess']);
+
+it('keeps the last ten attempts newest first and the last accepted report, without expiry', function() {
+    $writer = new CachePushStateWriter();
+
+    foreach (range(1, 12) as $n) {
+        $writer->recordOutcome(new Attempt(1800000000 + $n, $n % 2 === 0 ? PushOutcome::Sent : PushOutcome::Rejected, $n % 2 === 0 ? 202 : 401), $n === 4 ? '{"report":4}' : null);
+    }
+
+    $attempts = (new CachePushStateReader())->recentAttempts();
+
+    expect(array_map(fn (Attempt $attempt): int => $attempt->at, $attempts))->toBe(range(1800000012, 1800000003, -1))
+        ->and($attempts[0]->outcome)->toBe(PushOutcome::Sent)
+        ->and($attempts[0]->statusCode)->toBe(202)
+        ->and($attempts[1]->succeeded())->toBeFalse()
+        ->and((new CachePushStateReader())->lastReport())->toBe('{"report":4}')
+        ->and(durationCache()->durations[durationCache()->buildKey(PushStateReader::ATTEMPTS_KEY)])->toBe(0)
+        ->and(durationCache()->durations[durationCache()->buildKey(PushStateReader::LAST_REPORT_KEY)])->toBe(0)
+    ;
+});
+
+it('reads no history, report or failures from an empty cache or from entries in another shape', function() {
+    $reader = new CachePushStateReader();
+    $empty = [$reader->recentAttempts(), $reader->lastReport(), $reader->failures()];
+    craftCache()->set(PushStateReader::ATTEMPTS_KEY, [[0, 'sent', 202], ['x', 'sent'], [1800000000, 'unknown'], 'junk', [1800000001, 'transport_failed', 'x'], [1800000002, 'sent', 202]]);
+    craftCache()->set(PushStateReader::LAST_REPORT_KEY, '');
+    craftCache()->set(PushGateStore::FAILURES_KEY, -2);
+
+    $attempts = $reader->recentAttempts();
+
+    expect($empty)->toBe([[], null, 0])
+        ->and(array_map(fn (Attempt $attempt): array => [$attempt->at, $attempt->outcome, $attempt->statusCode], $attempts))->toBe([
+            [1800000001, PushOutcome::TransportFailed, null],
+            [1800000002, PushOutcome::Sent, 202],
+        ])
+        ->and($reader->lastReport())->toBeNull()
+        ->and($reader->failures())->toBe(0)
+    ;
+});
+
+it('reads the failure count the gate records', function() {
+    (new CachePushGateStore())->recordFailures(3);
+
+    expect((new CachePushStateReader())->failures())->toBe(3);
+});
+
+it('throws when the cache refuses the history', function() {
+    durationCache()->refusing = true;
+
+    expect(fn () => (new CachePushStateWriter())->recordOutcome(new Attempt(1800000000, PushOutcome::Sent, 202), '{}'))->toThrow(RuntimeException::class, 'The push state was not saved.');
+});
 
 it('throws when Craft has no cache', function() {
     craftApp()->set('cache', null);

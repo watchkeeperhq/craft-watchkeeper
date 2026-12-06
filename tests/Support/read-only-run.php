@@ -90,6 +90,8 @@ $agentKeys = [
     PushGateStore::QUEUED_KEY,
     PushStateReader::LAST_ATTEMPT_KEY,
     PushStateReader::LAST_SUCCESS_KEY,
+    PushStateReader::ATTEMPTS_KEY,
+    PushStateReader::LAST_REPORT_KEY,
 ];
 $keyNames = [
     ...array_combine(array_map($cache->buildKey(...), $agentKeys), $agentKeys),

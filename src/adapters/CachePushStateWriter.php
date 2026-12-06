@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace watchkeeperhq\watchkeeper\adapters;
 
 use RuntimeException;
+use watchkeeperhq\watchkeeper\services\Attempt;
+use yii\caching\CacheInterface;
 
 class CachePushStateWriter implements PushStateWriter
 {
@@ -21,12 +23,33 @@ class CachePushStateWriter implements PushStateWriter
         $this->write(PushStateReader::LAST_SUCCESS_KEY, $timestamp);
     }
 
-    private function write(string $key, int $timestamp): void
+    public function recordOutcome(Attempt $attempt, ?string $report): void
     {
-        $cache = CraftApplication::current()->getCache() ?? throw new RuntimeException('Craft has no cache component.');
+        $history = [[$attempt->at, $attempt->outcome->value, $attempt->statusCode]];
 
-        if (! $cache->set($key, $timestamp, self::NEVER_EXPIRES)) {
+        foreach ((new CachePushStateReader())->recentAttempts() as $previous) {
+            $history[] = [$previous->at, $previous->outcome->value, $previous->statusCode];
+        }
+
+        $this->write(PushStateReader::ATTEMPTS_KEY, array_slice($history, 0, Attempt::KEPT));
+
+        if ($report !== null) {
+            $this->write(PushStateReader::LAST_REPORT_KEY, $report);
+        }
+    }
+
+    /**
+     * @param int|string|list<array{int, string, ?int}> $value
+     */
+    private function write(string $key, int|string|array $value): void
+    {
+        if (! $this->cache()->set($key, $value, self::NEVER_EXPIRES)) {
             throw new RuntimeException('The push state was not saved.');
         }
+    }
+
+    private function cache(): CacheInterface
+    {
+        return CraftApplication::current()->getCache() ?? throw new RuntimeException('Craft has no cache component.');
     }
 }

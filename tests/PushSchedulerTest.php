@@ -6,6 +6,7 @@ use watchkeeperhq\protocol\envelope\Headers;
 use watchkeeperhq\protocol\envelope\RandomRequestIdGenerator;
 use watchkeeperhq\protocol\keys\KeyPair;
 use watchkeeperhq\watchkeeper\services\PushClaim;
+use watchkeeperhq\watchkeeper\services\Attempt;
 use watchkeeperhq\watchkeeper\services\PushClient;
 use watchkeeperhq\watchkeeper\services\PushGate;
 use watchkeeperhq\watchkeeper\services\PushOutcome;
@@ -626,4 +627,43 @@ it('keeps a claim token and failure count together', function() {
     $claim = new PushClaim('token', 3);
 
     expect($claim->token)->toBe('token')->and($claim->failures)->toBe(3);
+});
+
+it('records each attempt it makes in the history, keeping the accepted report body and nothing for a refusal', function() {
+    $push = new ScheduleHarness();
+
+    $push->run(true);
+    $push->transport->status = 401;
+    $push->run(true);
+
+    expect(array_map(fn (Attempt $attempt): array => [$attempt->at, $attempt->outcome, $attempt->statusCode], $push->state->outcomes))->toBe([
+        [$push->clock->now, PushOutcome::Sent, 202],
+        [$push->clock->now, PushOutcome::Rejected, 401],
+    ])
+        ->and($push->state->reports)->toBe([$push->transport->requests[0]['body']])
+    ;
+});
+
+it('records nothing in the history for a push that was not due or found another running', function() {
+    $push = new ScheduleHarness();
+    $push->attemptedAt($push->clock->now);
+
+    $push->run();
+    $push->mutex->heldElsewhere = true;
+    $push->run(true);
+
+    expect($push->state->outcomes)->toBe([]);
+});
+
+it('keeps the result and the schedule when the history cannot be written, and logs one reason code', function() {
+    $push = new ScheduleHarness();
+    $push->state->throwing = ['recordOutcome'];
+
+    $result = $push->run();
+
+    expect($result->outcome)->toBe(PushOutcome::Sent)
+        ->and($push->state->successes)->toBe([$push->clock->now])
+        ->and($push->reasons())->toBe([PushGate::HISTORY_NOT_RECORDED])
+        ->and($push->store->lock)->toBeNull()
+    ;
 });

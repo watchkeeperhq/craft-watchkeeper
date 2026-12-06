@@ -22,6 +22,8 @@ class PushGate
 
     public const LOCK_GRACE_SECONDS = 60;
 
+    public const HISTORY_NOT_RECORDED = 'history_not_recorded';
+
     public function __construct(
         private readonly PushGateStore $store,
         private readonly ClaimMutex $mutex,
@@ -93,6 +95,7 @@ class PushGate
     public function finish(PushClaim $claim, PushResult $result): PushResult
     {
         $recorded = $this->record($claim, $result);
+        $this->recordHistory($result);
         $recorded = $this->unlock($claim->token) && $recorded;
 
         if ($recorded) {
@@ -161,6 +164,16 @@ class PushGate
         }
     }
 
+    // The history only explains past attempts on the status page, so losing it never changes the result or the schedule.
+    private function recordHistory(PushResult $result): void
+    {
+        try {
+            $this->state->recordOutcome(Attempt::from($this->clock->now()->getTimestamp(), $result), $result->report);
+        } catch (Throwable) {
+            $this->logWarning(self::HISTORY_NOT_RECORDED);
+        }
+    }
+
     // Under Craft's mutex, so a lock that expired and was taken by another run between the read and the delete is never removed.
     private function unlock(string $token): bool
     {
@@ -194,12 +207,17 @@ class PushGate
 
     private function fail(PushResult $result): PushResult
     {
+        $this->logWarning($result->outcome->value);
+
+        return $result;
+    }
+
+    private function logWarning(string $reason): void
+    {
         try {
-            $this->log->warning($result->outcome->value);
+            $this->log->warning($reason);
         } catch (Throwable) {
             // A log that cannot be written must not turn a reported failure into an escaping exception.
         }
-
-        return $result;
     }
 }
