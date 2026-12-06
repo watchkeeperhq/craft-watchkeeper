@@ -8,19 +8,22 @@
         label: 'Private key'|t('watchkeeper'),
         id: 'generatedPrivateKey',
         describedBy: 'watchkeeper-generated-name',
-        inputAttributes: {autocomplete: 'off', class: 'wk-mono', data: {'watchkeeper-field': 'privateKey'}},
+        class: 'wk-mono',
+        inputAttributes: {autocomplete: 'off', data: {'watchkeeper-field': 'privateKey'}},
     }) }}
     <p id="watchkeeper-generated-name">{{ wk.chipped('Add it to .env or your host\'s environment settings. Suggested name: {name}'|t('watchkeeper', {name: suggestedName}), suggestedName) }}</p>
     {% if showPublic ?? false %}
         {{ forms.copytextField({
             label: 'Public key'|t('watchkeeper'),
             id: 'generatedPublicKey',
-            inputAttributes: {class: 'wk-mono', data: {'watchkeeper-field': 'publicKey'}},
+            class: 'wk-mono',
+            inputAttributes: {data: {'watchkeeper-field': 'publicKey'}},
         }) }}
         {{ forms.copytextField({
             label: 'Fingerprint'|t('watchkeeper'),
             id: 'generatedFingerprint',
-            inputAttributes: {class: 'wk-mono', data: {'watchkeeper-field': 'fingerprint'}},
+            class: 'wk-mono',
+            inputAttributes: {data: {'watchkeeper-field': 'fingerprint'}},
         }) }}
     {% endif %}
 </div>

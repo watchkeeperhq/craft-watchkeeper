@@ -163,3 +163,9 @@ it('counts a delivered report whose state was not saved as a success', function(
         ->and(overview(overviewAgent(), new FakePushState(OVERVIEW_NOW, null, 0, [new Attempt(OVERVIEW_NOW, PushOutcome::SuccessNotRecorded, 202)]))['state'])->toBe(StatusOverview::NORMAL)
     ;
 });
+
+it('waits for the next report once set-up is complete after an attempt that found it incomplete', function() {
+    $overview = overview(overviewAgent(), failedAt(PushOutcome::BadSettings));
+
+    expect([$overview['state'], $overview['summary'], $overview['fix']])->toBe([StatusOverview::WAITING, 'Connected to dashboard.example.com. Set-up is complete, so the next report goes out when it is due.', null]);
+});

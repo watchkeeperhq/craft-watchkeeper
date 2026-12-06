@@ -446,3 +446,8 @@
 .wk-widget .wk-list li {
     padding: 6px 0;
 }
+
+/* Craft's button styles set a display, which would otherwise show a button the script has hidden. */
+.wk-page [hidden] {
+    display: none !important;
+}

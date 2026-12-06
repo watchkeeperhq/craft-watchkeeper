@@ -52,7 +52,9 @@
 
     <div class="wk-footer">
         <button type="button" class="btn" data-watchkeeper-step-back hidden>{{ 'Back'|t('watchkeeper') }}</button>
-        <button type="button" class="btn submit" data-watchkeeper-step-next hidden>{{ 'Continue'|t('watchkeeper') }}</button>
-        <a class="btn submit" href="{{ url('settings/plugins/watchkeeper') }}" data-watchkeeper-step-done>{{ 'Done'|t('watchkeeper') }}</a>
+        <span class="wk-footer-end">
+            <button type="button" class="btn submit" data-watchkeeper-step-next hidden>{{ 'Continue'|t('watchkeeper') }}</button>
+            <a class="btn submit" href="{{ url('settings/plugins/watchkeeper') }}" data-watchkeeper-step-done>{{ 'Done'|t('watchkeeper') }}</a>
+        </span>
     </div>
 </div>

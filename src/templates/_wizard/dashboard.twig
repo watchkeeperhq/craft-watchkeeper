@@ -68,8 +68,10 @@ return [
                     } only %}
                 </div>
 
-                {% if not production and dashboard.choice == 'cloud' and not dashboard.host %}
-                    {{ wk.feedback('info', null, 'Watchkeeper Cloud is the default in production only. In this environment, save this choice to report there.'|t('watchkeeper')) }}
+                {% if not production and not dashboard.host %}
+                    <div data-watchkeeper-cloud-note{% if dashboard.choice != 'cloud' %} hidden{% endif %}>
+                        {{ wk.feedback('info', null, 'Watchkeeper Cloud is the default in production only. In this environment, save this choice to report there.'|t('watchkeeper')) }}
+                    </div>
                 {% endif %}
             {% endif %}
 

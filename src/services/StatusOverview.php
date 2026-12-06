@@ -166,6 +166,11 @@ class StatusOverview
             return [self::NORMAL, new Message('Connected to {host}.', $hostParam), null];
         }
 
+        // The last attempt found set-up incomplete, which it no longer is, so its reason no longer applies.
+        if ($latest->outcome === PushOutcome::BadSettings) {
+            return [self::WAITING, new Message('Connected to {host}. Set-up is complete, so the next report goes out when it is due.', $hostParam), null];
+        }
+
         return match ($latest->outcome) {
             PushOutcome::ClockSkew => [self::CLOCK, new Message('This server\'s clock is more than 5 minutes out, so the dashboard refuses its reports.'), new Message('Turn on time synchronisation, or ask the host to.')],
             PushOutcome::TransportFailed => [self::UNREACHABLE, new Message('The last attempt could not reach {host} within {timeout} seconds.', [...$hostParam, 'timeout' => $settings->timeoutOrDefault()]), new Message('Check that the server allows outbound HTTPS to {host}.', $hostParam)],

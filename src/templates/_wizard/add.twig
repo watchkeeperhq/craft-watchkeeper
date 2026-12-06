@@ -21,7 +21,7 @@
         ] %}
         {% for item in values %}
             {% if item.value %}
-                {{ forms.copytextField({label: item.label|t('watchkeeper'), id: item.id, value: item.value, inputAttributes: {class: item.id in ['cardPublicKey', 'cardFingerprint'] ? 'wk-mono' : null}}) }}
+                {{ forms.copytextField({label: item.label|t('watchkeeper'), id: item.id, value: item.value, class: item.id in ['cardPublicKey', 'cardFingerprint'] ? 'wk-mono' : null}) }}
             {% else %}
                 {{ forms.field({label: item.label|t('watchkeeper')}, '<p>' ~ item.missing|t('watchkeeper')|e ~ '</p>') }}
             {% endif %}

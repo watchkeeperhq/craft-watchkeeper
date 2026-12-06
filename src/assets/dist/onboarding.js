@@ -175,6 +175,9 @@
             document.querySelectorAll('[data-watchkeeper-self-hosted]').forEach(function (field) {
                 field.hidden = event.target.value !== 'self-hosted';
             });
+            document.querySelectorAll('[data-watchkeeper-cloud-note]').forEach(function (note) {
+                note.hidden = event.target.value !== 'cloud';
+            });
         }
     });
 

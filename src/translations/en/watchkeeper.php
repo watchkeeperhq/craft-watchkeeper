@@ -46,6 +46,7 @@ return [
     'Confirms the dashboard accepts the new key.' => 'Confirms the dashboard accepts the new key.',
     'Connect to your dashboard' => 'Connect to your dashboard',
     'Connected to {host}.' => 'Connected to {host}.',
+    'Connected to {host}. Set-up is complete, so the next report goes out when it is due.' => 'Connected to {host}. Set-up is complete, so the next report goes out when it is due.',
     'Connected.' => 'Connected.',
     'Continue' => 'Continue',
     'Continue once the variable holds a valid key' => 'Continue once the variable holds a valid key',
