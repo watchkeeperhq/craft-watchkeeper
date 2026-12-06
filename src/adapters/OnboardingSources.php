@@ -33,4 +33,6 @@ interface OnboardingSources
     public function siteName(): ?string;
 
     public function siteBaseUrl(): ?string;
+
+    public function sendCooldownStartedAt(): ?int;
 }

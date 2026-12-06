@@ -1,0 +1,15 @@
+{% import 'watchkeeper/_macros' as wk %}
+
+<div class="wk-layout">
+    <div class="wk-main">
+        <p><a href="{{ url('settings/plugins/watchkeeper', {tab: 'preview'}) }}">{{ 'Back to the summary'|t('watchkeeper') }}</a></p>
+        <h2>{{ 'Sent'|t('watchkeeper') }}</h2>
+        <p class="wk-muted">
+            {{ 'The next report, exactly. {size} KB, signed with key {fingerprint}.'|t('watchkeeper', {size: (preview.bytes / 1024)|number_format(1), fingerprint: status.fingerprint ?? ''}) }}
+        </p>
+        <p><button type="button" class="btn" data-watchkeeper-copy aria-controls="watchkeeper-report-json">{{ 'Copy'|t('watchkeeper') }}</button></p>
+        <pre id="watchkeeper-report-json" class="wk-report" tabindex="0" aria-label="{{ 'Report JSON'|t('watchkeeper') }}"><code>{{ preview.json }}</code></pre>
+        <p class="wk-muted">{{ 'Each report is checked against a fixed schema, signed with this site\'s own key and sent over HTTPS. The plugin changes nothing on the site.'|t('watchkeeper') }}</p>
+    </div>
+    {% include 'watchkeeper/_secured' with {neverSent: true, headingTag: 'h2'} only %}
+</div>

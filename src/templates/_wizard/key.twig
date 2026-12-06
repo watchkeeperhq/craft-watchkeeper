@@ -1,0 +1,67 @@
+{% import 'watchkeeper/_macros' as wk %}
+{% set field = fields.privateKey %}
+{% set locked = readOnly or field.overridden %}
+
+<div class="wk-main">
+    <h2>{{ 'Give this site its own key'|t('watchkeeper') }}</h2>
+    <p class="wk-muted">{{ locked ? 'Generate a key here, then add it to the host\'s environment. The page never saves it.'|t('watchkeeper') : 'The site signs every report with a private key that stays in its environment. Watchkeeper never saves it.'|t('watchkeeper') }}</p>
+
+    <h3>{{ '1. Generate a key'|t('watchkeeper') }}</h3>
+    <div data-watchkeeper-section>
+        {% if keyCheck.found %}
+            <p class="wk-muted">{{ 'A key is already set. Generating a new one does not change it.'|t('watchkeeper') }}</p>
+        {% endif %}
+        {% include 'watchkeeper/_generate' with {suggestedName: envVariable, showPublic: false} only %}
+    </div>
+
+    {% if locked %}
+        <h3>{{ '2. Add it to the host\'s environment'|t('watchkeeper') }}</h3>
+        <p>{{ wk.chipped('In Servd, Craft Cloud or your server\'s environment settings, add the key as {name}, then restart PHP or redeploy so the site picks it up. The plugin reads that variable unless config/watchkeeper.php names another.'|t('watchkeeper', {name: envVariable}), envVariable) }}</p>
+        <p class="wk-muted">{{ 'This environment'|t('watchkeeper') }}</p>
+    {% else %}
+        <h3>{{ '2. Choose the variable that holds it'|t('watchkeeper') }}</h3>
+        {% include 'watchkeeper/_field' with {
+            name: 'privateKey',
+            kind: 'select',
+            field: field,
+            readOnly: readOnly,
+            config: {
+                label: 'Private key variable'|t('watchkeeper'),
+                instructions: 'Pick from this environment\'s variables. Only names are listed, so the key itself can never be entered here.'|t('watchkeeper'),
+                options: keyOptions|map(o => {label: o, value: o}),
+                value: field.value ?: keyOptions|first,
+                describedBy: 'watchkeeper-key-check',
+            },
+        } only %}
+    {% endif %}
+
+    <div id="watchkeeper-key-check" data-watchkeeper-key-check>
+        {% if keyCheck.found %}
+            {{ wk.feedback('success', null, (keyCheck.message.text|t('watchkeeper', keyCheck.message.params)) ~ ' ' ~ 'Fingerprint {fingerprint}.'|t('watchkeeper', {fingerprint: keyCheck.fingerprint})) }}
+        {% else %}
+            {{ wk.feedback('error', null, (keyCheck.message.text|t('watchkeeper', keyCheck.message.params))) }}
+        {% endif %}
+    </div>
+    <p>
+        {% if locked %}
+            <a class="btn" href="{{ wk.stepUrl(2) }}">{{ 'Check again'|t('watchkeeper') }}</a>
+        {% else %}
+            <button type="button" class="btn formsubmit" data-redirect="{{ wk.stepRedirect(2) }}">{{ 'Check again'|t('watchkeeper') }}</button>
+        {% endif %}
+    </p>
+    <p class="wk-muted">{{ 'Added it already? On most hosts, including Servd and Craft Cloud, a new variable only takes effect after PHP restarts or the site is redeployed.'|t('watchkeeper') }}</p>
+</div>
+
+<div class="wk-footer">
+    <a class="btn" href="{{ wk.stepUrl(1) }}">{{ 'Back'|t('watchkeeper') }}</a>
+    <div class="wk-footer-end">
+        {% if not keyCheck.found %}
+            <span id="watchkeeper-next-why" class="wk-muted">{{ 'Continue once the variable holds a valid key'|t('watchkeeper') }}</span>
+            <button type="button" class="btn submit disabled" aria-disabled="true" aria-describedby="watchkeeper-next-why">{{ locked ? 'Continue'|t('watchkeeper') : 'Save and continue'|t('watchkeeper') }}</button>
+        {% elseif locked %}
+            <a class="btn submit" href="{{ wk.stepUrl(3) }}">{{ 'Continue'|t('watchkeeper') }}</a>
+        {% else %}
+            <button type="button" class="btn submit formsubmit" data-redirect="{{ wk.stepRedirect(3) }}">{{ 'Save and continue'|t('watchkeeper') }}</button>
+        {% endif %}
+    </div>
+</div>

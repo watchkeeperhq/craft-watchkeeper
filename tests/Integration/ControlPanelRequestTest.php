@@ -61,7 +61,7 @@ it('refuses a signed-in user who is not an admin with 403 (CAP-1, AD-5)', functi
 
     expect($response['status'])->toBe(403)
         ->and($response['body'])->not->toContain('privateKey')
-        ->and($response['body'])->not->toContain('Step 1 of 5')
+        ->and($response['body'])->not->toContain('Connect to your dashboard')
     ;
 })->with([
     'generate key' => [CP_GENERATE_KEY, 'POST'],
@@ -112,15 +112,44 @@ it('opens the settings page for an admin, read-only with guidance when admin cha
     $readOnly = cpRequest('GET', CP_SETTINGS, 'admin', csrf: false, json: false, environment: adminChanges(false));
 
     expect($editable['status'])->toBe(200)
-        ->and($editable['body'])->toContain('Step 1 of 5: Choose your dashboard')
+        ->and($editable['body'])->toContain('Connect to your dashboard')
+        ->and($editable['body'])->toContain('aria-current="step"')
+        ->and($editable['body'])->toContain('class="btn submit formsubmit" data-redirect="')
         ->and($editable['body'])->toContain('name="action" value="plugins/save-plugin-settings"')
-        ->and($editable['body'])->not->toContain('Admin changes are turned off')
+        ->and($editable['body'])->not->toContain('Admin changes are off in this environment')
         ->and($readOnly['status'])->toBe(200)
-        ->and($readOnly['body'])->toContain('Admin changes are turned off in this environment')
+        ->and($readOnly['body'])->toContain('Admin changes are off in this environment')
         ->and($readOnly['body'])->not->toContain('name="action" value="plugins/save-plugin-settings"')
-        ->and($readOnly['body'])->toContain('data-watchkeeper-action="watchkeeper/onboarding/generate-key"')
+        ->and($readOnly['body'])->toContain('To use your own dashboard')
         ->and($editable['body'])->toMatch('#<script src="[^"]+/onboarding\.js#')
         ->and($readOnly['body'])->toMatch('#<script src="[^"]+/onboarding\.js#')
+        ->and($editable['body'])->toMatch('#<link href="[^"]+/onboarding\.css#')
+        ->and($readOnly['body'])->not->toContain('formsubmit')
+    ;
+});
+
+it('opens each set-up step from the query string and ignores values it does not know', function(string $query, string $heading) {
+    $response = cpRequest('GET', CP_SETTINGS . $query, 'admin', csrf: false, json: false, environment: adminChanges(true));
+
+    expect($response['status'])->toBe(200)
+        ->and($response['body'])->toContain($heading)
+    ;
+})->with([
+    'site key' => ['?step=2', 'Give this site its own key'],
+    'add to dashboard' => ['?step=3', 'Add this site to your dashboard'],
+    'test' => ['?step=4', 'Send a test report'],
+    'unknown step' => ['?step=9', 'Connect to your dashboard'],
+    'replace key' => ['?view=replace-key', 'Replace the site key'],
+]);
+
+it('keeps Generate key and Check again working on the key step when admin changes are off (AD-5)', function() {
+    $response = cpRequest('GET', CP_SETTINGS . '?step=2', 'admin', csrf: false, json: false, environment: adminChanges(false));
+
+    expect($response['status'])->toBe(200)
+        ->and($response['body'])->toContain('data-watchkeeper-action="watchkeeper/onboarding/generate-key"')
+        ->and($response['body'])->toContain('Add it to the host&#039;s environment')
+        ->and($response['body'])->toMatch('#<a class="btn" href="[^"]+step=2">Check again</a>#')
+        ->and($response['body'])->not->toContain('name="settings[privateKey]"')
     ;
 });
 

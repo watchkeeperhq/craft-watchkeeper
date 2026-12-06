@@ -1,0 +1,61 @@
+{% import 'watchkeeper/_macros' as wk %}
+
+<div id="tab-schedule" role="tabpanel" aria-labelledby="tab-settings-tab-schedule" class="{{ tab != 'schedule' ? 'hidden' }}" data-watchkeeper-schedule>
+    <div class="wk-main">
+        {% include 'watchkeeper/_field' with {
+            name: 'pushInterval',
+            kind: 'select',
+            field: fields.pushInterval,
+            readOnly: readOnly,
+            config: {
+                label: 'Send a report every'|t('watchkeeper'),
+                instructions: 'After a failed send the wait doubles, up to a day, then returns to this.'|t('watchkeeper'),
+                options: intervals|map(i => {label: i.label.text|t('watchkeeper', i.label.params) ~ (i.value == '3600' ? ' ' ~ '(default)'|t('watchkeeper') : ''), value: i.value}),
+                value: fields.pushInterval.value ?: '3600',
+            },
+        } only %}
+
+        {% include 'watchkeeper/_field' with {
+            name: 'webTriggerSwitch',
+            kind: 'lightswitch',
+            field: fields.webTrigger,
+            readOnly: readOnly,
+            config: {
+                label: 'Send from site traffic'|t('watchkeeper'),
+                instructions: 'When a report is due, the next page view queues it after the visitor\'s response has been sent. Turn off to rely on cron alone.'|t('watchkeeper'),
+                on: webTriggerOn,
+            },
+        } only %}
+
+        <details class="wk-cron">
+            <summary>{{ 'Using cron instead'|t('watchkeeper') }}</summary>
+            <p>{{ 'Run this every 15 minutes. It sends only when a report is due.'|t('watchkeeper') }}</p>
+            <pre class="wk-report"><code>*/15 * * * * php /path/to/project/craft watchkeeper/push &gt;/dev/null 2&gt;&amp;1</code></pre>
+        </details>
+
+        {% include 'watchkeeper/_field' with {
+            name: 'timeout',
+            kind: 'number',
+            field: fields.timeout,
+            readOnly: readOnly,
+            config: {
+                label: 'Wait for the dashboard'|t('watchkeeper'),
+                instructions: 'How long a send waits for the dashboard to answer, from 1 to 60 seconds.'|t('watchkeeper'),
+                min: 1,
+                max: 60,
+                size: 4,
+            },
+        } only %}
+
+        {% if readOnly %}
+            <p>{{ 'Admin changes are off, so set these in config/watchkeeper.php, for example:'|t('watchkeeper') }}</p>
+            <pre class="wk-report"><code>&lt;?php
+
+return [
+    'pushInterval' =&gt; 3600,
+    'webTrigger' =&gt; true,
+    'timeout' =&gt; 10,
+];</code></pre>
+        {% endif %}
+    </div>
+</div>

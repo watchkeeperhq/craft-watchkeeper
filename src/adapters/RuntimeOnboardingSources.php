@@ -74,6 +74,11 @@ class RuntimeOnboardingSources implements OnboardingSources
         return CraftApplication::current()->getSites()->getPrimarySite()->getBaseUrl();
     }
 
+    public function sendCooldownStartedAt(): ?int
+    {
+        return (new CacheSendCooldown())->startedAt();
+    }
+
     private function settings(): Settings
     {
         $settings = $this->plugin->getSettings();

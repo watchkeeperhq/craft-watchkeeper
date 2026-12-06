@@ -1,0 +1,14 @@
+{% import 'watchkeeper/_macros' as wk %}
+{% set stepNames = ['Dashboard', 'Site key', 'Add to dashboard', 'Test'] %}
+
+<ol class="wk-steps" aria-label="{{ 'Set-up steps'|t('watchkeeper') }}">
+    {% for name in stepNames %}
+        {% set number = loop.index %}
+        <li{% if number == step %} aria-current="step"{% elseif number < step %} class="wk-step-done"{% endif %}>
+            <span class="wk-step-mark" aria-hidden="true">{% if number < step %}{{ wk.icon('check') }}{% else %}{{ number }}{% endif %}</span>
+            <span>{{ name|t('watchkeeper') }}{% if number < step %} <span class="visually-hidden">{{ '(done)'|t('watchkeeper') }}</span>{% endif %}</span>
+        </li>
+    {% endfor %}
+</ol>
+
+{% include 'watchkeeper/_wizard/' ~ (['dashboard', 'key', 'add', 'test'][step - 1]) %}

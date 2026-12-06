@@ -1,0 +1,43 @@
+{% import 'watchkeeper/_macros' as wk %}
+
+<div id="tab-preview" role="tabpanel" aria-labelledby="tab-settings-tab-preview" class="{{ tab != 'preview' ? 'hidden' }}" data-watchkeeper-preview>
+    {% if preview.failure %}
+        {{ wk.feedback('error', null, preview.failure) }}
+    {% elseif view == 'sent' %}
+        {% include 'watchkeeper/_tabs/sent' %}
+    {% else %}
+        <div class="wk-layout">
+            <div class="wk-main">
+                <h2>{{ 'What stands out in this report'|t('watchkeeper') }}</h2>
+                <p class="wk-muted">{{ 'Read from the report the site will send next. Your dashboard decides the findings and who is emailed.'|t('watchkeeper') }}</p>
+                {% if preview.summary and preview.summary.highlights %}
+                    <ul class="wk-list" data-watchkeeper-highlights>
+                        {% for highlight in preview.summary.highlights %}
+                            <li>
+                                {{ wk.severity(highlight.severity) }}
+                                <span class="wk-highlight-text">
+                                    <strong>{{ wk.msg(highlight.title) }}</strong>
+                                    {% if highlight.detail %}<span class="wk-muted">{{ wk.msg(highlight.detail) }}</span>{% endif %}
+                                </span>
+                                <span class="wk-muted">{{ {critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low'}[highlight.severity]|t('watchkeeper') }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>{{ 'Nothing stands out in this report.'|t('watchkeeper') }}</p>
+                {% endif %}
+                <p><a href="{{ url('settings/plugins/watchkeeper', {view: 'sent'}) }}">{{ 'See exactly what is sent, and what never is'|t('watchkeeper') }}</a></p>
+            </div>
+            {% if preview.summary and preview.summary.allClear %}
+                <aside class="wk-aside" aria-labelledby="watchkeeper-all-clear">
+                    <h3 id="watchkeeper-all-clear">{{ 'All clear'|t('watchkeeper') }}</h3>
+                    <ul class="wk-list">
+                        {% for item in preview.summary.allClear %}
+                            <li>{{ wk.severity('resolved', 14, false) }}{{ wk.msg(item) }}</li>
+                        {% endfor %}
+                    </ul>
+                </aside>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>

@@ -1,0 +1,93 @@
+{% import 'watchkeeper/_macros' as wk %}
+{% set field = fields.dashboardUrl %}
+
+<div class="wk-layout">
+    <div class="wk-main">
+        {% if readOnly %}
+            <h2>{{ 'Dashboard'|t('watchkeeper') }}</h2>
+            {% if dashboard.host %}
+                <p>{{ 'This site reports to {host}.'|t('watchkeeper', {host: dashboard.host}) }}{% if dashboard.isCloudDefault %} {{ 'That is Watchkeeper Cloud, the default in production.'|t('watchkeeper') }}{% endif %}</p>
+            {% else %}
+                <p>{{ 'No dashboard is set for this environment, so nothing is sent.'|t('watchkeeper') }}</p>
+            {% endif %}
+            {% if field.warning %}
+                {{ wk.feedback('error', null, (field.warning.text|t('watchkeeper', field.warning.params))) }}
+            {% endif %}
+            <h3>{{ 'To use your own dashboard'|t('watchkeeper') }}</h3>
+            <p>{{ 'Add this to config/watchkeeper.php and commit it:'|t('watchkeeper') }}</p>
+            <pre id="watchkeeper-config-dashboard" class="wk-report" tabindex="0">&lt;?php
+
+return [
+    'dashboardUrl' =&gt; '$WATCHKEEPER_DASHBOARD_URL',
+];</pre>
+            <p><button type="button" class="btn" data-watchkeeper-copy aria-controls="watchkeeper-config-dashboard">{{ 'Copy'|t('watchkeeper') }}</button></p>
+            <p>{{ wk.chipped('Then set {name} to your dashboard\'s address in each environment that should report.'|t('watchkeeper', {name: 'WATCHKEEPER_DASHBOARD_URL'}), 'WATCHKEEPER_DASHBOARD_URL') }}</p>
+        {% else %}
+            <h2>{{ 'Connect to your dashboard'|t('watchkeeper') }}</h2>
+            <p class="wk-muted">{{ 'Choose where this site sends its reports.'|t('watchkeeper') }}</p>
+
+            {% if field.overridden %}
+                {{ wk.feedback('info', null, 'The dashboard is set in config/watchkeeper.php or config/app.php, which override this page. Change it there.'|t('watchkeeper')) }}
+                {% if field.warning %}
+                    {{ wk.feedback('error', null, (field.warning.text|t('watchkeeper', field.warning.params))) }}
+                {% endif %}
+            {% else %}
+                <fieldset class="wk-choices">
+                    <legend>{{ 'Dashboard'|t('watchkeeper') }}</legend>
+                    <div class="wk-choice-grid">
+                        <label class="wk-choice">
+                            <input type="radio" name="dashboardType" value="cloud" data-watchkeeper-dashboard-choice{% if dashboard.choice == 'cloud' %} checked{% endif %}>
+                            <span class="wk-choice-text">
+                                <span class="wk-choice-title">{{ 'Watchkeeper Cloud'|t('watchkeeper') }}</span>
+                                <span class="wk-mono wk-muted">app.watchkeeperhq.com</span>
+                            </span>
+                        </label>
+                        <label class="wk-choice">
+                            <input type="radio" name="dashboardType" value="self-hosted" data-watchkeeper-dashboard-choice{% if dashboard.choice == 'self-hosted' %} checked{% endif %}>
+                            <span class="wk-choice-text">
+                                <span class="wk-choice-title">{{ 'Self-hosted'|t('watchkeeper') }}</span>
+                                <span class="wk-muted">{{ 'Your own dashboard, by URL or environment variable'|t('watchkeeper') }}</span>
+                            </span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div data-watchkeeper-self-hosted{% if dashboard.choice == 'cloud' %} hidden{% endif %}>
+                    {% include 'watchkeeper/_field' with {
+                        name: 'dashboardUrl',
+                        kind: 'autosuggest',
+                        config: {
+                            label: 'Dashboard URL'|t('watchkeeper'),
+                            instructions: 'Your dashboard\'s https address, or a variable such as `$WATCHKEEPER_DASHBOARD_URL` so each environment can point somewhere different.'|t('watchkeeper'),
+                            placeholder: 'https://dashboard.example.com',
+                            required: true,
+                        },
+                        field: field,
+                        readOnly: readOnly,
+                        environmentNames: environmentNames,
+                    } only %}
+                </div>
+
+                {% if not production and dashboard.choice == 'cloud' and not dashboard.host %}
+                    {{ wk.feedback('info', null, 'Watchkeeper Cloud is the default in production only. In this environment, save this choice to report there.'|t('watchkeeper')) }}
+                {% endif %}
+            {% endif %}
+
+            <div role="status" data-watchkeeper-resolved>
+                {% if dashboard.host %}
+                    {{ wk.feedback('info', null, 'Reports go to {host}.'|t('watchkeeper', {host: dashboard.host})) }}
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+    {% include 'watchkeeper/_secured' with {neverSent: false, headingTag: 'h3'} only %}
+</div>
+
+<div class="wk-footer">
+    <span class="wk-muted">{{ 'Step {step} of {total}'|t('watchkeeper', {step: 1, total: 4}) }}</span>
+    {% if readOnly or field.overridden %}
+        <a class="btn submit" href="{{ wk.stepUrl(2) }}">{{ 'Continue'|t('watchkeeper') }}</a>
+    {% else %}
+        <button type="button" class="btn submit formsubmit" data-redirect="{{ wk.stepRedirect(2) }}">{{ 'Save and continue'|t('watchkeeper') }}</button>
+    {% endif %}
+</div>

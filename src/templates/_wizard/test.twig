@@ -1,0 +1,17 @@
+{% import 'watchkeeper/_macros' as wk %}
+
+<div class="wk-main" data-watchkeeper-section>
+    <h2>{{ 'Send a test report'|t('watchkeeper') }}</h2>
+    <p class="wk-muted">{{ 'Sends one report now, the same as a scheduled one, with the settings saved in the earlier steps.'|t('watchkeeper') }}</p>
+    {% if complete %}
+        <p><button type="button" class="btn submit" data-watchkeeper-action="watchkeeper/onboarding/test-connection" aria-describedby="watchkeeper-test-message">{{ 'Send test report'|t('watchkeeper') }}</button></p>
+    {% else %}
+        {{ wk.feedback('error', null, 'Set-up is not complete yet, so nothing can be sent. Go back and finish the earlier steps.'|t('watchkeeper')) }}
+    {% endif %}
+    <div id="watchkeeper-test-message" role="status" class="wk-feedback" data-watchkeeper-message></div>
+</div>
+
+<div class="wk-footer">
+    <a class="btn" href="{{ wk.stepUrl(3) }}">{{ 'Back'|t('watchkeeper') }}</a>
+    <a class="btn submit" href="{{ wk.stepUrl(null) }}">{{ 'Finish set-up'|t('watchkeeper') }}</a>
+</div>

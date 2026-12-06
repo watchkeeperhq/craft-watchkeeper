@@ -25,9 +25,14 @@ class Plugin extends BasePlugin
         WebRequests::fireWebTriggerAfterEach();
     }
 
+    public function getSettingsResponse(): mixed
+    {
+        return SettingsPage::response($this, false);
+    }
+
     public function getReadOnlySettingsResponse(): mixed
     {
-        return SettingsPage::readOnlyResponse($this);
+        return SettingsPage::response($this, true);
     }
 
     protected function createSettingsModel(): Settings

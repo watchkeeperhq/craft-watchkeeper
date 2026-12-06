@@ -1,0 +1,76 @@
+{% import 'watchkeeper/_macros' as wk %}
+{% set s = status %}
+
+<div id="tab-status" role="tabpanel" aria-labelledby="tab-settings-tab-status" class="{{ tab != 'status' ? 'hidden' }}" data-watchkeeper-status>
+    <div class="wk-overview" data-watchkeeper-state="{{ s.state }}">
+        {{ wk.severity(s.severity, 32, s.title.text|t('watchkeeper', s.title.params)) }}
+        <div class="wk-overview-text">
+            <h2>{{ wk.msg(s.title) }}</h2>
+            {% if s.summary %}<p>{{ wk.msg(s.summary) }}</p>{% endif %}
+            {% if s.fix %}<p><strong>{{ 'To fix:'|t('watchkeeper') }}</strong> {{ wk.msg(s.fix) }}</p>{% endif %}
+            {% if s.state in ['failing', 'clock', 'unreachable'] and s.nextDue %}
+                <p class="wk-muted">{{ 'Next try {time}. The wait doubles after each failure, up to a day. Sending now ignores the wait.'|t('watchkeeper', {time: s.nextDue|timestamp('short', true)}) }}</p>
+            {% endif %}
+            {% if s.state == 'incomplete' and s.finishStep %}
+                <p><a href="{{ wk.stepUrl(s.finishStep) }}">{{ 'Finish set-up'|t('watchkeeper') }}</a></p>
+            {% endif %}
+        </div>
+        <div class="wk-overview-action" data-watchkeeper-section>
+            <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/send-report" aria-describedby="watchkeeper-send-note watchkeeper-send-message">{{ 'Send report now'|t('watchkeeper') }}</button>
+            <span id="watchkeeper-send-note" class="wk-muted">{{ 'Once a minute at most'|t('watchkeeper') }}</span>
+            <div id="watchkeeper-send-message" role="status" class="wk-feedback" data-watchkeeper-message></div>
+        </div>
+    </div>
+
+    <div class="wk-cards">
+        <div class="wk-card">
+            <span class="wk-card-label">{{ 'Last report'|t('watchkeeper') }}</span>
+            <span class="wk-card-value">{{ s.lastAttempt ? s.lastAttempt.at|timestamp('short') : 'None yet'|t('watchkeeper') }}</span>
+            {% if s.lastAttempt %}
+                <span>{{ wk.severity(s.lastAttempt.succeeded ? 'resolved' : 'medium', 14, false) }} {{ wk.msg(s.lastAttempt.label) }}</span>
+            {% endif %}
+        </div>
+        <div class="wk-card">
+            <span class="wk-card-label">{{ 'Next report'|t('watchkeeper') }}</span>
+            <span class="wk-card-value">{{ s.nextDue ? s.nextDue|timestamp('short') : 'When due'|t('watchkeeper') }}</span>
+            {% set interval = s.interval.text|t('watchkeeper', s.interval.params) %}
+            <span class="wk-muted">{{ s.webTrigger ? '{interval}, from site traffic or cron'|t('watchkeeper', {interval: interval}) : '{interval}, by cron'|t('watchkeeper', {interval: interval}) }}</span>
+        </div>
+        <div class="wk-card">
+            <span class="wk-card-label">{{ 'Site key'|t('watchkeeper') }}</span>
+            <span class="wk-card-value wk-mono">{{ s.fingerprint ?? 'Not set'|t('watchkeeper') }}</span>
+            <span><span class="wk-chip">${{ envVariable }}</span></span>
+        </div>
+        <div class="wk-card">
+            <span class="wk-card-label">{{ 'Warnings'|t('watchkeeper') }}</span>
+            <span class="wk-card-value">{{ s.warningsLogged ? 'Logged'|t('watchkeeper') : 'Not logged'|t('watchkeeper') }}</span>
+            <span class="wk-muted">{{ s.warningsLogged ? 'Reason codes go to Craft\'s log.'|t('watchkeeper') : 'This site has replaced Craft\'s log targets.'|t('watchkeeper') }}</span>
+        </div>
+    </div>
+
+    <h3>{{ 'Recent attempts'|t('watchkeeper') }} <span class="wk-muted">{{ '(the last 10)'|t('watchkeeper') }}</span></h3>
+    {% if s.attempts %}
+        <ul class="wk-list" data-watchkeeper-attempts>
+            {% for attempt in s.attempts %}
+                <li>
+                    {{ wk.severity(attempt.succeeded ? 'resolved' : 'medium', 14, attempt.succeeded ? 'Accepted'|t('watchkeeper') : 'Not accepted'|t('watchkeeper')) }}
+                    <span class="wk-attempt-time">{{ attempt.at|timestamp('short') }}</span>
+                    <span class="wk-muted">{{ wk.msg(attempt.label) }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="wk-muted">{{ 'No attempts yet.'|t('watchkeeper') }}</p>
+    {% endif %}
+
+    <div class="wk-overview">
+        <div class="wk-overview-text">
+            <h3>{{ 'Moved the site or need a new key?'|t('watchkeeper') }}</h3>
+            <p class="wk-muted">{{ 'Replace the key without a gap in reports, or run set-up again to point the site at another dashboard.'|t('watchkeeper') }}</p>
+        </div>
+        <div class="wk-footer-end">
+            <a class="btn" href="{{ url('settings/plugins/watchkeeper', {view: 'replace-key'}) }}">{{ 'Replace key'|t('watchkeeper') }}</a>
+            <a class="btn" href="{{ wk.stepUrl(1) }}">{{ 'Run set-up again'|t('watchkeeper') }}</a>
+        </div>
+    </div>
+</div>

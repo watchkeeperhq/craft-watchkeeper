@@ -1,0 +1,24 @@
+{# The one "Secured by design" panel, on step 1 and beside the report detail. #}
+{% import 'watchkeeper/_macros' as wk %}
+{% set headingTag = headingTag ?? 'h3' %}
+<aside class="wk-aside" aria-labelledby="watchkeeper-secured-heading" data-watchkeeper-secured>
+    <{{ headingTag }} id="watchkeeper-secured-heading">{{ 'Secured by design'|t('watchkeeper') }}</{{ headingTag }}>
+    <ul class="wk-points">
+        <li>{{ wk.icon('report') }}<span><strong>{{ 'Read-only.'|t('watchkeeper') }}</strong> <span class="wk-muted">{{ 'It changes nothing on your site.'|t('watchkeeper') }}</span></span></li>
+        <li>{{ wk.icon('eye-off') }}<span><strong>{{ 'Status values only.'|t('watchkeeper') }}</strong> <span class="wk-muted">{{ 'No content, users, file paths or keys ever leave the site.'|t('watchkeeper') }}</span></span></li>
+        <li>{{ wk.icon('key') }}<span><strong>{{ 'Signed by this site.'|t('watchkeeper') }}</strong> <span class="wk-muted">{{ 'Its private key stays in its own environment.'|t('watchkeeper') }}</span></span></li>
+    </ul>
+    {% if neverSent ?? false %}
+        <h3>{{ 'Never leaves the site'|t('watchkeeper') }}</h3>
+        <ul class="bullets" data-watchkeeper-never-sent>
+            <li>{{ 'Entries, assets or any page content'|t('watchkeeper') }}</li>
+            <li>{{ 'Users, names or email addresses'|t('watchkeeper') }}</li>
+            <li>{{ 'File paths and server names'|t('watchkeeper') }}</li>
+            <li>{{ 'Environment variable values'|t('watchkeeper') }}</li>
+            <li>{{ 'The private key and Craft\'s security key'|t('watchkeeper') }}</li>
+            <li>{{ 'Plugin settings and licence keys'|t('watchkeeper') }}</li>
+            <li>{{ 'Visitors\' IP addresses'|t('watchkeeper') }}</li>
+        </ul>
+    {% endif %}
+    <p><a href="https://watchkeeperhq.com/privacy" rel="noopener" target="_blank">{{ 'Read more about how Watchkeeper handles your data'|t('watchkeeper') }}</a></p>
+</aside>

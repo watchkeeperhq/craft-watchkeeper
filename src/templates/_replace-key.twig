@@ -1,0 +1,58 @@
+{% import 'watchkeeper/_macros' as wk %}
+{% set stepNames = ['Generate the new key', 'Add it to the dashboard', 'Switch the site over', 'Revoke the old key'] %}
+{% set dashboardName = dashboard.host ?? 'your dashboard'|t('watchkeeper') %}
+
+<div class="wk-main" data-watchkeeper-section data-watchkeeper-steps>
+    <p><a href="{{ url('settings/plugins/watchkeeper') }}">{{ 'Back to Status'|t('watchkeeper') }}</a></p>
+    <h2>{{ 'Replace the site key'|t('watchkeeper') }}</h2>
+    <p class="wk-muted">{{ 'Reports keep going with the current key until you switch over in step 3, so there is no gap.'|t('watchkeeper') }}</p>
+
+    <ol class="wk-sub-steps" aria-label="{{ 'Steps'|t('watchkeeper') }}">
+        {% for name in stepNames %}
+            <li data-watchkeeper-step-mark="{{ loop.index }}"{% if loop.first %} aria-current="step"{% endif %}>
+                <span class="wk-step-mark" aria-hidden="true">{{ loop.index }}</span>{{ name|t('watchkeeper') }}
+            </li>
+        {% endfor %}
+    </ol>
+
+    <section data-watchkeeper-step="1" aria-labelledby="watchkeeper-replace-1">
+        <h3 id="watchkeeper-replace-1" tabindex="-1">{{ '1. Generate the new key'|t('watchkeeper') }}</h3>
+        {% include 'watchkeeper/_generate' with {suggestedName: envVariable, showPublic: true, buttonLabel: 'Generate new key'} only %}
+    </section>
+
+    <section data-watchkeeper-step="2" aria-labelledby="watchkeeper-replace-2">
+        <h3 id="watchkeeper-replace-2" tabindex="-1">{{ '2. Add the new public key to the dashboard'|t('watchkeeper') }}</h3>
+        <p>{{ 'Open the site in the dashboard and add the new public key from step 1 as a second key. The dashboard accepts both keys for now, so nothing is refused while you switch.'|t('watchkeeper') }}</p>
+        {% if links %}
+            <p><a class="btn" href="{{ links.sites }}" target="_blank" rel="noopener">{{ 'Open your sites on {host}'|t('watchkeeper', {host: dashboardName}) }} {{ wk.icon('external-link') }}<span class="visually-hidden"> {{ '(opens in a new tab)'|t('watchkeeper') }}</span></a></p>
+        {% endif %}
+        <p class="wk-muted">{{ 'Choose this site, then add a key. Check that the fingerprint the dashboard shows matches the new one from step 1.'|t('watchkeeper') }}</p>
+    </section>
+
+    <section data-watchkeeper-step="3" aria-labelledby="watchkeeper-replace-3">
+        <h3 id="watchkeeper-replace-3" tabindex="-1">{{ '3. Switch this site to the new key'|t('watchkeeper') }}</h3>
+        <p>{{ wk.chipped('Replace the value of {name} in the host\'s environment with the new key, then restart PHP or redeploy.'|t('watchkeeper', {name: envVariable}), envVariable) }}</p>
+        <p>
+            <button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/test-connection" aria-describedby="watchkeeper-test-message">{{ 'Send a test report'|t('watchkeeper') }}</button>
+            <span class="wk-muted">{{ 'Confirms the dashboard accepts the new key.'|t('watchkeeper') }}</span>
+        </p>
+        <div id="watchkeeper-test-message" role="status" class="wk-feedback" data-watchkeeper-message></div>
+        {% if status.fingerprint %}
+            <p class="wk-muted">{{ 'This environment signs with the key whose fingerprint is {fingerprint}. After the switch and a restart, it shows the new one.'|t('watchkeeper', {fingerprint: status.fingerprint}) }}</p>
+        {% endif %}
+    </section>
+
+    <section data-watchkeeper-step="4" aria-labelledby="watchkeeper-replace-4">
+        <h3 id="watchkeeper-replace-4" tabindex="-1">{{ '4. Revoke the old key'|t('watchkeeper') }}</h3>
+        <p>{{ 'In the dashboard, revoke the old key for this site, the one whose fingerprint is not the new one. A revoked key can never be used again.'|t('watchkeeper') }}</p>
+        {% if links %}
+            <p><a class="btn" href="{{ links.sites }}" target="_blank" rel="noopener">{{ 'Open your sites on {host}'|t('watchkeeper', {host: dashboardName}) }} {{ wk.icon('external-link') }}<span class="visually-hidden"> {{ '(opens in a new tab)'|t('watchkeeper') }}</span></a></p>
+        {% endif %}
+    </section>
+
+    <div class="wk-footer">
+        <button type="button" class="btn" data-watchkeeper-step-back hidden>{{ 'Back'|t('watchkeeper') }}</button>
+        <button type="button" class="btn submit" data-watchkeeper-step-next hidden>{{ 'Continue'|t('watchkeeper') }}</button>
+        <a class="btn submit" href="{{ url('settings/plugins/watchkeeper') }}" data-watchkeeper-step-done>{{ 'Done'|t('watchkeeper') }}</a>
+    </div>
+</div>

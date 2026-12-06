@@ -33,6 +33,8 @@ $_SERVER = [
     'SERVER_PORT' => '443',
     'HTTPS' => 'on',
 ];
+$_SERVER['QUERY_STRING'] = (string) parse_url($request['uri'], PHP_URL_QUERY);
+parse_str($_SERVER['QUERY_STRING'], $_GET);
 putenv('WATCHKEEPER_TEST_WEB_APPLICATION=1');
 
 $app = require __DIR__ . '/../bootstrap.php';

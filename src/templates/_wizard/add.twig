@@ -1,0 +1,39 @@
+{% import '_includes/forms.twig' as forms %}
+{% import 'watchkeeper/_macros' as wk %}
+
+<div class="wk-main" data-watchkeeper-card>
+    <h2>{{ 'Add this site to your dashboard'|t('watchkeeper') }}</h2>
+    {% if card %}
+        <p class="wk-muted">{{ 'Open the dashboard\'s Add site form with these values already filled in, then check them and save. Or copy them in yourself.'|t('watchkeeper') }}</p>
+        {% if links and links.addSite %}
+            <p>
+                <a class="btn" href="{{ links.addSite }}" target="_blank" rel="noopener" data-watchkeeper-add-site>{{ 'Open Add site with these values'|t('watchkeeper') }} {{ wk.icon('external-link') }}<span class="visually-hidden"> {{ '(opens in a new tab)'|t('watchkeeper') }}</span></a>
+                <span class="wk-muted">{{ 'Opens {host} in a new tab. Sign in if asked.'|t('watchkeeper', {host: dashboard.host}) }}</span>
+            </p>
+        {% endif %}
+
+        {% set values = [
+            {label: 'Site name', id: 'cardSiteName', value: card.siteName, missing: 'The primary site has no name. Give it one in Settings, Sites.'},
+            {label: 'Base URL', id: 'cardBaseUrl', value: card.baseUrl, missing: 'The primary site has no base URL. Set one in Settings, Sites.'},
+            {label: 'Environment', id: 'cardEnvironment', value: card.environment, missing: 'This environment is not recognised. Choose the closest match on the dashboard.'},
+            {label: 'Public key', id: 'cardPublicKey', value: card.publicKey, missing: null},
+            {label: 'Fingerprint', id: 'cardFingerprint', value: card.fingerprint, missing: null},
+        ] %}
+        {% for item in values %}
+            {% if item.value %}
+                {{ forms.copytextField({label: item.label|t('watchkeeper'), id: item.id, value: item.value, inputAttributes: {class: item.id in ['cardPublicKey', 'cardFingerprint'] ? 'wk-mono' : null}}) }}
+            {% else %}
+                {{ forms.field({label: item.label|t('watchkeeper')}, '<p>' ~ item.missing|t('watchkeeper')|e ~ '</p>') }}
+            {% endif %}
+        {% endfor %}
+
+        {{ wk.feedback('info', null, 'These are the primary site\'s values. If this install runs several sites, one report covers them all. The dashboard shows the fingerprint after you save; it must match the one here.'|t('watchkeeper')) }}
+    {% else %}
+        {{ wk.feedback('error', null, 'These values appear once the private key variable holds a valid key. Go back to the site key step.'|t('watchkeeper')) }}
+    {% endif %}
+</div>
+
+<div class="wk-footer">
+    <a class="btn" href="{{ wk.stepUrl(2) }}">{{ 'Back'|t('watchkeeper') }}</a>
+    <a class="btn submit" href="{{ wk.stepUrl(4) }}">{{ 'I\'ve added it, continue'|t('watchkeeper') }}</a>
+</div>

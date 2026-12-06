@@ -69,7 +69,7 @@ function sourceFiles(): array
     $paths = [];
 
     foreach ($files as $file) {
-        if ($file instanceof SplFileInfo && $file->getExtension() === 'php') {
+        if ($file instanceof SplFileInfo && $file->getExtension() === 'php' && ! str_contains($file->getPathname(), '/src/translations/')) {
             $paths[] = (string) $file->getRealPath();
         }
     }
@@ -77,6 +77,31 @@ function sourceFiles(): array
     sort($paths);
 
     return $paths;
+}
+
+/**
+ * Tokens in a translation file other than the declaration and one returned array of string pairs.
+ *
+ * @return list<string>
+ */
+function translationFileViolations(string $code): array
+{
+    $allowed = [T_OPEN_TAG, T_DECLARE, T_STRING, T_LNUMBER, T_RETURN, T_CONSTANT_ENCAPSED_STRING, T_DOUBLE_ARROW, T_COMMENT, T_WHITESPACE];
+    $violations = [];
+
+    foreach (PhpToken::tokenize($code) as $token) {
+        $isPunctuation = in_array($token->text, ['(', ')', '=', ';', '[', ']', ','], true);
+
+        if (! $isPunctuation && ! $token->is($allowed)) {
+            $violations[] = $token->text;
+        }
+
+        if ($token->is(T_STRING) && ! in_array($token->text, ['strict_types'], true)) {
+            $violations[] = $token->text;
+        }
+    }
+
+    return $violations;
 }
 
 function relativeSourcePath(string $path): string
@@ -231,6 +256,20 @@ it('ignores names that only look like forbidden references', function(string $co
     'class whose name starts with the word' => ['new CraftAdapter();'],
     'variable call' => ['$probe();'],
 ]);
+
+it('keeps translation files to data: one returned array of strings, scanned apart from the code', function() {
+    $files = glob(__DIR__ . '/../src/translations/*/*.php') ?: [];
+
+    expect($files)->not->toBe([]);
+
+    foreach ($files as $file) {
+        expect(translationFileViolations((string) file_get_contents($file)))->toBe([]);
+    }
+});
+
+it('finds code in a translation file', function(string $code) {
+    expect(translationFileViolations("<?php return [{$code}];"))->not->toBe([]);
+})->with(['exec("x")', "'a' => \$b", "'a' => 'b' . 'c'", "'a' => B::C"]);
 
 it('finds the builder and the adapters among the scanned files', function() {
     expect(array_map(relativeSourcePath(...), sourceFiles()))

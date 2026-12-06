@@ -1,0 +1,26 @@
+{# Generate key: the private key is shown once, in this page only, and never saved. #}
+{% import '_includes/forms.twig' as forms %}
+{% import 'watchkeeper/_macros' as wk %}
+<button type="button" class="btn" data-watchkeeper-action="watchkeeper/onboarding/generate-key" aria-describedby="watchkeeper-generate-message">{{ (buttonLabel ?? 'Generate key')|t('watchkeeper') }}</button>
+<div id="watchkeeper-generate-message" role="status" class="wk-feedback" data-watchkeeper-message></div>
+<div data-watchkeeper-result hidden>
+    {{ forms.copytextField({
+        label: 'Private key'|t('watchkeeper'),
+        id: 'generatedPrivateKey',
+        describedBy: 'watchkeeper-generated-name',
+        inputAttributes: {autocomplete: 'off', class: 'wk-mono', data: {'watchkeeper-field': 'privateKey'}},
+    }) }}
+    <p id="watchkeeper-generated-name">{{ wk.chipped('Add it to .env or your host\'s environment settings. Suggested name: {name}'|t('watchkeeper', {name: suggestedName}), suggestedName) }}</p>
+    {% if showPublic ?? false %}
+        {{ forms.copytextField({
+            label: 'Public key'|t('watchkeeper'),
+            id: 'generatedPublicKey',
+            inputAttributes: {class: 'wk-mono', data: {'watchkeeper-field': 'publicKey'}},
+        }) }}
+        {{ forms.copytextField({
+            label: 'Fingerprint'|t('watchkeeper'),
+            id: 'generatedFingerprint',
+            inputAttributes: {class: 'wk-mono', data: {'watchkeeper-field': 'fingerprint'}},
+        }) }}
+    {% endif %}
+</div>

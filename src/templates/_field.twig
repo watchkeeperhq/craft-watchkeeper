@@ -1,0 +1,22 @@
+{# One setting as a Craft field: disabled with a note when a config file sets it, with any save error or warning. #}
+{% import '_includes/forms.twig' as forms %}
+{% set locked = field.overridden or readOnly %}
+{% set warningText = field.warning ? field.warning.text|t('watchkeeper', field.warning.params) : null %}
+{% set config = config|merge({
+    id: name,
+    errors: field.errors|merge(warningText and (field.overridden or not field.errors) ? [warningText] : []),
+    warning: field.overridden ? 'This is set in config/watchkeeper.php or config/app.php, which override this field. Change it there.'|t('watchkeeper') : null,
+    disabled: locked,
+}) %}
+{% set config = config|merge(locked ? {} : {name: name}) %}
+{% if kind == 'select' %}
+    {{ forms.selectField(config) }}
+{% elseif kind == 'lightswitch' %}
+    {{ forms.lightswitchField(config) }}
+{% elseif kind == 'number' %}
+    {{ forms.textField(config|merge({type: 'number', value: field.value})) }}
+{% elseif locked %}
+    {{ forms.textField(config|merge({value: field.value})) }}
+{% else %}
+    {{ forms.autosuggestField(config|merge({value: field.value, suggestions: [{label: 'Environment variables'|t('watchkeeper'), data: environmentNames|map(n => {name: n})}]})) }}
+{% endif %}

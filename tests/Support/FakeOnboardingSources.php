@@ -30,6 +30,8 @@ class FakeOnboardingSources implements OnboardingSources
 
     public ?string $siteBaseUrl = 'https://www.example.com/';
 
+    public ?int $sendCooldownStartedAt = null;
+
     public function rawSettings(): array
     {
         return $this->raw;
@@ -58,5 +60,10 @@ class FakeOnboardingSources implements OnboardingSources
     public function siteBaseUrl(): ?string
     {
         return $this->siteBaseUrl;
+    }
+
+    public function sendCooldownStartedAt(): ?int
+    {
+        return $this->sendCooldownStartedAt;
     }
 }
