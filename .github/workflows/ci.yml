@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-# Composer installs the private watchkeeperhq packages from GitHub with this read-only token.
-env:
-  COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.WATCHKEEPER_READ_TOKEN }}"}}'
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

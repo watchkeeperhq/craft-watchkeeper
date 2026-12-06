@@ -22,12 +22,6 @@
         "watchkeeperhq/watchkeeper-protocol": "^1.0",
         "psr/clock": "^1.0"
     },
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/watchkeeperhq/watchkeeper-protocol.git"
-        }
-    ],
     "autoload": {
         "psr-4": {
             "watchkeeperhq\\watchkeeper\\": "src/"
