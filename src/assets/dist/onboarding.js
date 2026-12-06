@@ -12,11 +12,23 @@
 
     // The message is a live region that is always in the page, so screen readers announce each new text. Its class picks
     // the feedback icon: a check for success, an octagon for an error.
-    function showMessage(section, text, isError) {
+    // A failure may carry a fix: the reason is shown in bold with the fix under it, the same words the Status tab uses.
+    function showMessage(section, text, isError, fix) {
         var message = section.querySelector('[data-watchkeeper-message]');
         var span = document.createElement('span');
 
-        span.textContent = text;
+        if (typeof fix === 'string' && fix !== '') {
+            var reason = document.createElement('strong');
+            var advice = document.createElement('span');
+
+            reason.textContent = text;
+            advice.textContent = fix;
+            span.className = 'wk-feedback__text';
+            span.append(reason, advice);
+        } else {
+            span.textContent = text;
+        }
+
         message.replaceChildren(span);
         message.className = 'wk-feedback ' + (isError ? 'wk-feedback--error' : 'wk-feedback--success');
     }
@@ -92,7 +104,7 @@
                     return;
                 }
 
-                showMessage(section, data.message, data.connected !== true);
+                showMessage(section, data.message, data.connected !== true, data.connected === true ? null : data.fix);
             })
             .catch(function (error) {
                 if (isKey) {

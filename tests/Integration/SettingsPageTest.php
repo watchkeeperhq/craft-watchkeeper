@@ -215,6 +215,17 @@ it('shows the Add site values and the pre-filled link on step 3 (CAP-1)', functi
     ;
 });
 
+it('brings the header Save back to the plugin page and its tab, not the Settings index, and adds nothing when read-only', function() {
+    $tabs = renderedPage(['privateKey' => '$WK_SIGNER', 'dashboardUrl' => 'https://dashboard.example.com']);
+    $wizard = renderedPage();
+    $readOnly = renderedPage(readOnly: true);
+
+    expect($tabs)->toMatch('#<input type="hidden" name="redirect" value="[0-9a-f]{64}settings/plugins/watchkeeper\?tab=status">#')
+        ->and($wizard)->toMatch('#<input type="hidden" name="redirect" value="[0-9a-f]{64}settings/plugins/watchkeeper">#')
+        ->and($readOnly)->not->toContain('name="redirect"')
+    ;
+});
+
 it('shows the status, report preview and schedule tabs once set-up is complete (CAP-1, CAP-3)', function() {
     $response = new Response();
     craftApp()->set('response', $response);

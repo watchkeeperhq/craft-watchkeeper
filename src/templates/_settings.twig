@@ -1,6 +1,11 @@
 {% import 'watchkeeper/_macros' as wk %}
 
 <div class="wk-page" data-watchkeeper-page="{{ mode }}">
+    {#- After the header Save, stay on this page (and tab) instead of Craft's Settings index. Comes after Craft's own redirect
+        input, so it wins; a wizard button's redirect is appended later still, so it wins over this. -#}
+    {% if not readOnly %}
+        {{ redirectInput('settings/plugins/watchkeeper' ~ (mode == 'tabs' and tab ? '?tab=' ~ tab : '')) }}
+    {% endif %}
     {% if readOnly %}
         <div class="readable" data-watchkeeper-read-only>
             {{ wk.feedback('info', 'Admin changes are off in this environment.'|t('watchkeeper'), 'Settings can\'t be saved here, so they come from config/watchkeeper.php and the host\'s environment. Generate key and the test still work.'|t('watchkeeper')) }}

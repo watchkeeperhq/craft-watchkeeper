@@ -227,6 +227,13 @@
     color: #33404d;
 }
 
+/* A failure with a fix: the reason in bold, the fix on the next line. */
+.wk-feedback__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
 .wk-feedback--success {
     --wk-feedback-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 13l5 5L20 7' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E");
     color: var(--wk-success);

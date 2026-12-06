@@ -280,21 +280,21 @@ it('sends one report now through the push --force path and says Connected on 202
     ;
 });
 
-it('shows the reason push --force would print, records the failure and can run again at once', function(RecordingTransport $transport, string $message, string $reason) {
+it('shows the reason push --force would print with the fix the Status tab gives, records the failure and can run again at once', function(RecordingTransport $transport, string $message, string $fix, string $reason) {
     $first = onboarding('test-connection', ['transport' => $transport], connectedSettings());
     $failures = craftCache()->get(PushGateStore::FAILURES_KEY);
     $second = onboarding('test-connection', ['transport' => $transport], connectedSettings());
 
-    expect(jsonBody($first))->toBe(['connected' => false, 'message' => $message])
-        ->and(jsonBody($second))->toBe(['connected' => false, 'message' => $message])
+    expect(jsonBody($first))->toBe(['connected' => false, 'message' => $message, 'fix' => $fix])
+        ->and(jsonBody($second))->toBe(['connected' => false, 'message' => $message, 'fix' => $fix])
         ->and($transport->requests)->toHaveCount(2)
         ->and($failures)->toBe(1)
         ->and(craftCache()->get(PushGateStore::FAILURES_KEY))->toBe(2)
         ->and(onboardingLog()->agentLines()[0] ?? '')->toContain("reason={$reason}")
     ;
 })->with([
-    'rejected' => [new RecordingTransport(500), 'Not delivered: the dashboard answered 500.', 'rejected'],
-    'unreachable' => [new RecordingTransport(failing: true), 'Not delivered: the dashboard could not be reached.', 'transport_failed'],
+    'rejected' => [new RecordingTransport(500), 'Not delivered: the dashboard answered 500.', 'The dashboard had a problem of its own. The next attempt may work; if it keeps failing, check the dashboard.', 'rejected'],
+    'unreachable' => [new RecordingTransport(failing: true), 'Not delivered: the dashboard could not be reached.', 'Check that the server allows outbound HTTPS to dashboard.example.com.', 'transport_failed'],
 ]);
 
 it('sends nothing and says a push is already running while the lock is held, then runs straight away once it is free', function() {

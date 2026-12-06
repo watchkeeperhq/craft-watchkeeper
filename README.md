@@ -300,4 +300,4 @@ CI runs the full `composer check` on the highest dependency versions, and lint a
 
 MIT, copyright Mike Stephens. See [LICENSE](LICENSE).
 
-The licence covers the code. It gives no right to use the Watchkeeper name or logo, which identify the project and its maintainers. A fork published under another name must use its own.
+The licence covers the code. It gives no right to use the Watchkeeper name or logo, which identify the project and its maintainers. A fork published under another name must use its own. [NOTICE](NOTICE.md) lists the reserved files, including the plugin icon.

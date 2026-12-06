@@ -18,6 +18,9 @@ A new control panel set-up and settings page. The settings, commands and report 
 - **A server clock check.** When the dashboard refuses a report with `401` and its `Date` header is more than 300 seconds from the server's clock, the push reports `clock_skew` instead of `rejected`.
 - The plugin icon in the control panel.
 - Every control panel string is translatable, in the `watchkeeper` category.
+- **Test results with the fix.** A failed test on step 4 shows the reason and, under it, the same fix the Status tab gives.
+- **The header Save stays on the plugin page**, on the tab you were on, instead of returning to Craft's Settings index.
+- **A NOTICE file** saying the plugin icon files are reserved trademark assets that the MIT licence does not cover.
 
 ### Changed
 

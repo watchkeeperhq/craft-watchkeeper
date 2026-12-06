@@ -7,12 +7,16 @@ namespace watchkeeperhq\watchkeeper\controllers;
 use craft\web\Controller;
 use Throwable;
 use watchkeeperhq\protocol\keys\KeyPair;
+use watchkeeperhq\watchkeeper\adapters\CachePushStateReader;
 use watchkeeperhq\watchkeeper\adapters\CacheSendCooldown;
+use watchkeeperhq\watchkeeper\adapters\CraftAgentLog;
 use watchkeeperhq\watchkeeper\adapters\GuzzleHttpTransport;
 use watchkeeperhq\watchkeeper\adapters\HttpTransport;
+use watchkeeperhq\watchkeeper\adapters\RuntimeAgentAdapter;
 use watchkeeperhq\watchkeeper\adapters\RuntimePush;
 use watchkeeperhq\watchkeeper\adapters\Translations;
 use watchkeeperhq\watchkeeper\services\Message;
+use watchkeeperhq\watchkeeper\services\StatusOverview;
 use watchkeeperhq\watchkeeper\services\SystemClock;
 use yii\web\Response;
 use yii\web\ServerErrorHttpException;
@@ -93,10 +97,18 @@ class OnboardingController extends Controller
     {
         $result = RuntimePush::scheduler($this->transport())->run(true);
 
-        return $this->privateResponse([
-            'connected' => $result->succeeded(),
-            'message' => Translations::message($result->succeeded() ? new Message(self::CONNECTED) : $result->message()),
-        ]);
+        if ($result->succeeded()) {
+            return $this->privateResponse(['connected' => true, 'message' => Translations::message(new Message(self::CONNECTED))]);
+        }
+
+        // The attempt just made is now the latest in the history, so Status gives the same fix the Status tab shows.
+        $fix = (new StatusOverview(new RuntimeAgentAdapter(), new CachePushStateReader(), new CraftAgentLog()))->run()['fix'];
+
+        return $this->privateResponse(array_filter([
+            'connected' => false,
+            'message' => Translations::message($result->message()),
+            'fix' => $fix === null ? null : Translations::message($fix),
+        ], fn (bool|string|null $value): bool => $value !== null));
     }
 
     /**
