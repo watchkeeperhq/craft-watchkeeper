@@ -2,7 +2,7 @@
 
 All notable changes are recorded here. The format follows Keep a Changelog and the project follows semantic versioning.
 
-## 1.0.0 - 2026-12-05
+## 1.0.0 - 2026-12-06
 
 The first release: a read-only Craft CMS 5 plugin that reports a site's update, licence and health status to a Watchkeeper dashboard. Requires Craft 5.10 or later and PHP 8.2 or later with the `sodium` extension.
 
