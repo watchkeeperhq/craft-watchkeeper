@@ -101,6 +101,7 @@
 }
 
 .wk-layout {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     gap: 40px;
@@ -118,8 +119,17 @@
     border: 1px solid var(--wk-line);
     border-radius: 6px;
     box-sizing: border-box;
-    flex: 0 1 300px;
+    flex: 1 1 100%;
     padding: 18px;
+}
+
+/* Beside the main column on a wide page, pushed to the right edge; full width once it wraps below. 760px is the main
+   column's 420px minimum, the 40px gap and the panel's 300px. */
+@container (min-width: 760px) {
+    .wk-aside {
+        flex: 0 1 320px;
+        margin-left: auto;
+    }
 }
 
 .wk-aside h2,
