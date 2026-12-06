@@ -41,9 +41,4 @@ class Plugin extends BasePlugin
     {
         return new Settings();
     }
-
-    protected function settingsHtml(): ?string
-    {
-        return SettingsPage::html($this, false);
-    }
 }
